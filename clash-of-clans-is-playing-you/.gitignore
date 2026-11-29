@@ -1,0 +1,14 @@
+# Android build outputs
+.gradle/
+.kotlin/
+.idea/
+**/build/
+local.properties
+
+# Local signing keys
+*.keystore
+*.jks
+
+# Operating system files
+.DS_Store
+Thumbs.db
