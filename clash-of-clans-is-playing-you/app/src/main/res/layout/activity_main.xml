@@ -10,13 +10,27 @@
         android:orientation="vertical"
         android:padding="20dp">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Game plays you"
-            android:textColor="#142A24"
-            android:textSize="28sp"
-            android:textStyle="bold" />
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Game plays you"
+                android:textColor="#142A24"
+                android:textSize="28sp"
+                android:textStyle="bold" />
+
+            <View
+                android:id="@+id/completionBadge"
+                android:layout_width="12dp"
+                android:layout_height="12dp"
+                android:layout_gravity="top|end"
+                android:layout_marginTop="4dp"
+                android:contentDescription="有已完成项目待确认"
+                android:visibility="gone" />
+        </FrameLayout>
 
         <TextView
             android:layout_width="wrap_content"
@@ -108,6 +122,20 @@
                 android:layout_weight="1"
                 android:text="精确闹钟权限" />
         </LinearLayout>
+
+        <Button
+            android:id="@+id/overlayPermissionButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="悬浮球权限" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="授权后，检测时会在游戏上显示可拖动悬浮球；点击即可查看当前升级与研究，再次点击收起。"
+            android:textColor="#6B6250"
+            android:textSize="12sp" />
 
         <LinearLayout
             android:layout_width="match_parent"

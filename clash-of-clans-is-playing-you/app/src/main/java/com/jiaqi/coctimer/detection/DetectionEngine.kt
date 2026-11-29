@@ -72,7 +72,14 @@ class DetectionEngine {
         val ordered = rawLines
             .filterNot { isStrongOwnAppText(it.text) || (appUiPresent && isOwnAppSectionText(it.text)) }
             .sortedWith(compareBy(OcrLine::top, OcrLine::left))
-        val world = detectWorld(ordered, worldMode, previousWorld)
+        val worldEvidence = detectWorldEvidence(ordered)
+        val world = when (worldMode) {
+            1 -> World.HOME
+            2 -> World.BUILDER
+            3 -> World.CAPITAL
+            else -> worldEvidence ?: previousWorld
+        }
+        val canConfirmAbsence = ordered.isNotEmpty() && (worldMode != 0 || worldEvidence == world)
         val usedDurationLines = mutableSetOf<Int>()
         val detectedBoosts = detectBoosts(ordered, oldBoosts, usedDurationLines, now, accountId)
         val activeOldBoosts = oldBoosts.filter { old ->
@@ -82,10 +89,13 @@ class DetectionEngine {
             .distinctBy { "${it.accountId}:${it.world}:${it.kind}:${it.factor}" }
 
         val candidates = mutableListOf<Candidate>()
-        val panelTitle = ordered.firstOrNull { isBuildingPanelTitle(it.text) }
-        val suggestionHeader = ordered.firstOrNull { containsAny(it.text, listOf("建议升级", "建議升級", "suggestedupgrades")) }
+        val buildingPanelTitle = ordered.firstOrNull { isBuildingPanelTitle(it.text) }
+        val militaryPanelTitle = ordered.firstOrNull { isMilitaryPanelTitle(it.text) }
+        val panelTitle = buildingPanelTitle ?: militaryPanelTitle
+        val militaryPanelOpen = militaryPanelTitle != null
+        val suggestionHeader = ordered.firstOrNull { isSuggestionHeader(it.text) }
         val panelOpen = panelTitle != null || suggestionHeader != null || ordered.any {
-            containsAny(it.text, listOf("临时工人", "排队建造", "建筑和英雄"))
+            containsAny(it.text, listOf("临时工人", "排队建造", "建筑和英雄", "军队升级"))
         }
         val researchPanelOpen = ordered.any {
             it.centerX >= width * 64 / 100 && containsAny(it.text, listOf("实验室", "實驗室", "laboratory"))
@@ -109,19 +119,21 @@ class DetectionEngine {
             }
             val context = nearbyText(ordered, index, 130)
             val kind = if (
-                (researchPanelOpen && line.centerX >= width * 64 / 100) ||
+                ((militaryPanelOpen || researchPanelOpen) && line.centerX >= width * 64 / 100) ||
                 containsAny(context, listOf("研究", "实验室", "實驗室", "research", "laboratory"))
             ) {
                 TaskKind.RESEARCH
             } else {
                 TaskKind.BUILDING
             }
-            if (kind == TaskKind.RESEARCH && !activeResearchEvidence && line.centerX >= width * 64 / 100) {
+            if (kind == TaskKind.RESEARCH && !activeResearchEvidence && !militaryPanelOpen &&
+                line.centerX >= width * 64 / 100
+            ) {
                 ignoredResearchTimers++
                 return@forEachIndexed
             }
             val slot = "${(line.centerX * 12 / width.coerceAtLeast(1))}:${(line.centerY * 12 / height.coerceAtLeast(1))}"
-            val name = findName(ordered, index) ?: "${kind.label} ${candidates.size + 1}"
+            val name = findName(ordered, index)?.let(::canonicalizeName) ?: "${kind.label} ${candidates.size + 1}"
             candidates += Candidate(raw, world, kind, name, slot, line.centerX, line.top)
         }
         val namedPanelCandidates = candidates.filter {
@@ -141,7 +153,7 @@ class DetectionEngine {
             .flatMap { (_, research) ->
                 when {
                     research.size <= 1 -> emptyList()
-                    activeResearchEvidence -> research.sortedBy { it.top }.drop(1)
+                    activeResearchEvidence || militaryPanelOpen -> research.sortedBy { it.top }.drop(1)
                     else -> research
                 }
             }
@@ -181,11 +193,12 @@ class DetectionEngine {
                 else -> 1
             }
             val finishAt = BoostCalculator.estimateFinishAt(now, candidate.rawSeconds, activeBoost, semantics)
+            val matchedName = match?.name?.let(::canonicalizeName)
             updated += UpgradeTask(
                 id = match?.id ?: java.util.UUID.randomUUID().toString(),
                 world = candidate.world,
                 kind = candidate.kind,
-                name = if (match != null && !match.name.startsWith("建筑升级") && !match.name.startsWith("实验研究")) match.name else candidate.name,
+                name = if (matchedName != null && !isGenericTaskName(matchedName)) matchedName else candidate.name,
                 rawRemainingSeconds = candidate.rawSeconds,
                 observedAt = now,
                 finishAt = finishAt,
@@ -195,14 +208,33 @@ class DetectionEngine {
                 semantics = semantics,
                 rateFactor = rateFactor,
                 alarmEnabled = match?.let { it.alarmEnabled || confirmed >= 2 } ?: false,
-                accountId = accountId
+                accountId = accountId,
+                missingAfterFinish = 0
             )
         }
 
         val touchedIds = updated.map { it.id }.toSet()
-        val untouched = oldTasks.filter { it.id !in touchedIds }.filterNot { task ->
-            task.accountId == accountId && !task.alarmEnabled && task.source.startsWith("OCR") &&
+        val untouched = oldTasks.filter { it.id !in touchedIds }.mapNotNull { task ->
+            val completed = task.finishAt <= now
+            if (!completed && task.accountId == accountId && !task.alarmEnabled && task.source.startsWith("OCR") &&
                 now - task.observedAt >= PENDING_TASK_TTL_MS
+            ) {
+                return@mapNotNull null
+            }
+            val absenceVisible = completed && canConfirmAbsence && task.accountId == accountId && task.world == world
+            if (!absenceVisible) {
+                return@mapNotNull if (completed && task.accountId == accountId && task.missingAfterFinish > 0) {
+                    task.copy(missingAfterFinish = 0)
+                } else {
+                    task
+                }
+            }
+            val missingReadings = task.missingAfterFinish + 1
+            if (missingReadings >= FINISHED_MISSING_SCANS_TO_REMOVE) {
+                null
+            } else {
+                task.copy(missingAfterFinish = missingReadings)
+            }
         }
         val allTasks = (untouched + updated).distinctBy { it.id }.sortedBy { it.finishAt }
         val rawPreview = ordered.take(24).joinToString(" | ") { it.text }.take(1_200)
@@ -216,14 +248,22 @@ class DetectionEngine {
         return DetectionResult(allTasks, boosts, world, diagnostics)
     }
 
-    private fun detectWorld(lines: List<OcrLine>, mode: Int, previous: World): World {
-        if (mode == 1) return World.HOME
-        if (mode == 2) return World.BUILDER
+    private fun detectWorldEvidence(lines: List<OcrLine>): World? {
         val all = lines.joinToString(" ") { compact(it.text) }
         return when {
-            containsAny(all, listOf("建筑大师基地", "建筑大师", "builderbase", "星空实验室", "星辰实验室")) -> World.BUILDER
-            containsAny(all, listOf("主世界", "家乡村庄", "homevillage", "野蛮人之王", "弓箭女皇", "暗黑重油钻井", "圣水收集器")) -> World.HOME
-            else -> previous
+            containsAny(all, listOf(
+                "部落都城", "都城之巅", "突袭周末", "都城金币", "铸币坊", "子城", "废墟",
+                "clancapital", "capitalpeak"
+            )) -> World.CAPITAL
+            containsAny(all, listOf(
+                "建筑大师基地", "建筑大师", "builderbase", "星空实验室", "星辰实验室", "战争机器"
+            )) -> World.BUILDER
+            containsAny(all, listOf(
+                "主世界", "家乡村庄", "homevillage", "军队升级", "野蛮人之王", "弓箭女皇",
+                "暗黑重油钻井", "圣水收集器", "飞龙", "亡灵", "疗伤法术", "伤法术", "雷电法术",
+                "野猪骑士", "皮卡超人"
+            )) -> World.HOME
+            else -> null
         }
     }
 
@@ -332,6 +372,14 @@ class DetectionEngine {
             ?.value?.text?.trim()
     }
 
+    private fun canonicalizeName(name: String): String {
+        val trimmed = name.trim()
+        return when (compact(trimmed)) {
+            "伤法术", "療傷法術" -> "疗伤法术"
+            else -> trimmed
+        }
+    }
+
     private fun isGenericTaskName(name: String): Boolean =
         name.startsWith("建筑升级 ") || name.startsWith("实验研究 ")
 
@@ -355,16 +403,27 @@ class DetectionEngine {
         return containsAny(value, listOf(
             "gameplaysyou", "部落计时助手", "待复核", "暂未设闹钟", "闹钟", "手动补录", "倍率校正",
             "当前检测账号", "账号管理", "检查更新", "当前版本", "有效闹钟", "实时检测", "ocr",
-            "已有闹钟", "加速状态", "新项目连续两次"
+            "已有闹钟", "加速状态", "新项目连续两次", "当前升级与研究", "打开完整应用", "悬浮球"
         )) || (value.startsWith("剩余") && !value.startsWith("剩余时间"))
     }
 
     private fun isOwnAppSectionText(text: String): Boolean = containsAny(
-        text, listOf("主世界", "建筑大师基地", "建筑升级", "实验研究", "关闭检测", "手动添加")
+        text, listOf(
+            "主世界", "建筑大师基地", "部落都城", "建筑升级", "实验研究", "关闭检测", "手动添加",
+            "当前升级与研究", "打开完整应用"
+        )
     )
 
     private fun isBuildingPanelTitle(text: String): Boolean =
         containsAny(text, listOf("建筑与英雄", "建筑和英雄", "buildingsandheroes"))
+
+    private fun isMilitaryPanelTitle(text: String): Boolean =
+        containsAny(text, listOf("军队升级", "军队升級", "armyupgrades"))
+
+    private fun isSuggestionHeader(text: String): Boolean = containsAny(
+        text,
+        listOf("建议升级", "建議升級", "其他升级", "其他升級", "suggestedupgrades", "otherupgrades")
+    )
 
     private fun isIgnoredTimer(text: String): Boolean = containsAny(
         compact(text),
@@ -387,6 +446,7 @@ class DetectionEngine {
     companion object {
         private const val MAX_CANDIDATES_PER_FRAME = 10
         private const val PENDING_TASK_TTL_MS = 90_000L
+        private const val FINISHED_MISSING_SCANS_TO_REMOVE = 2
         private const val DUPLICATE_RAW_TOLERANCE_SECONDS = 90L
     }
 }

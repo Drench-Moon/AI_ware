@@ -32,6 +32,7 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import com.jiaqi.coctimer.MainActivity
 import com.jiaqi.coctimer.R
+import com.jiaqi.coctimer.alarm.AlarmReceiver
 import com.jiaqi.coctimer.alarm.AlarmScheduler
 import com.jiaqi.coctimer.data.TimerStore
 import com.jiaqi.coctimer.model.World
@@ -47,6 +48,7 @@ class ScreenCaptureService : Service() {
         TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
     }
     private val engine = DetectionEngine()
+    private lateinit var floatingOverlay: FloatingOverlayController
     private var projection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
@@ -75,11 +77,17 @@ class ScreenCaptureService : Service() {
         handlerThread = HandlerThread("coc-screen-ocr")
         handlerThread.start()
         handler = Handler(handlerThread.looper)
+        floatingOverlay = FloatingOverlayController(this, store)
+        floatingOverlay.show()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             stopSelf()
+            return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_REFRESH_OVERLAY) {
+            floatingOverlay.refresh()
             return START_NOT_STICKY
         }
         if (projection != null) return START_NOT_STICKY
@@ -201,25 +209,32 @@ class ScreenCaptureService : Service() {
         val windowSuffix = if (appWindowVisible && appWindowInMultiWindow) " · 已排除小窗遮挡区域" else ""
         store.diagnostics = "账号「${store.activeAccount().name}」 · ${result.diagnostics}$windowSuffix"
         store.prune(now)
-        val remainingIds = store.tasks().mapTo(mutableSetOf()) { it.id }
-        previousTasks.filterNot { it.id in remainingIds }.forEach { AlarmScheduler.cancel(this, it.id) }
+        val remainingTasks = store.tasks().associateBy { it.id }
+        previousTasks.forEach { previous ->
+            val current = remainingTasks[previous.id]
+            if (current == null) {
+                AlarmScheduler.cancelAndDismiss(this, previous.id)
+            } else if (previous.finishAt <= now && current.finishAt > now) {
+                AlarmReceiver.dismiss(this, previous.id)
+            }
+        }
         AlarmScheduler.rescheduleAll(this)
     }
 
     private fun filterOwnWindow(lines: List<OcrLine>, width: Int, height: Int): List<OcrLine> {
-        if (!appWindowVisible || !appWindowInMultiWindow) return lines
-        val bounds = appWindowBounds ?: return lines
-        if (sourceDisplayWidth <= 0 || sourceDisplayHeight <= 0) return lines
+        val blockedBounds = mutableListOf<Rect>()
+        if (appWindowVisible && appWindowInMultiWindow) appWindowBounds?.let(blockedBounds::add)
+        blockedBounds += floatingOverlay.visibleBounds()
+        if (blockedBounds.isEmpty() || sourceDisplayWidth <= 0 || sourceDisplayHeight <= 0) return lines
         val scaleX = width.toFloat() / sourceDisplayWidth
         val scaleY = height.toFloat() / sourceDisplayHeight
-        val blockedLeft = bounds.left * scaleX
-        val blockedTop = bounds.top * scaleY
-        val blockedRight = bounds.right * scaleX
-        val blockedBottom = bounds.bottom * scaleY
         return lines.filterNot { line ->
             val centerX = (line.left + line.right) / 2f
             val centerY = (line.top + line.bottom) / 2f
-            centerX in blockedLeft..blockedRight && centerY in blockedTop..blockedBottom
+            blockedBounds.any { bounds ->
+                centerX in bounds.left * scaleX..bounds.right * scaleX &&
+                    centerY in bounds.top * scaleY..bounds.bottom * scaleY
+            }
         }
     }
 
@@ -294,6 +309,7 @@ class ScreenCaptureService : Service() {
     override fun onDestroy() {
         isRunning = false
         stopping = true
+        floatingOverlay.destroy()
         handler.removeCallbacksAndMessages(null)
         store.captureActive = false
         virtualDisplay?.release()
@@ -346,6 +362,7 @@ class ScreenCaptureService : Service() {
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
         const val ACTION_STOP = "com.jiaqi.coctimer.STOP_CAPTURE"
+        const val ACTION_REFRESH_OVERLAY = "com.jiaqi.coctimer.REFRESH_OVERLAY"
         private const val CHANNEL_ID = "coc_detection_status"
         private const val NOTIFICATION_ID = 8101
         private const val SCAN_INTERVAL_MS = 3_000L

@@ -54,9 +54,14 @@ object AlarmScheduler {
         pending.cancel()
     }
 
+    fun cancelAndDismiss(context: Context, taskId: String) {
+        cancel(context, taskId)
+        AlarmReceiver.dismiss(context, taskId)
+    }
+
     fun cancelAll(context: Context) {
-        TimerStore(context).tasks().forEach { cancel(context, it.id) }
-        cancel(context, "test-alarm")
+        TimerStore(context).tasks().forEach { cancelAndDismiss(context, it.id) }
+        cancelAndDismiss(context, "test-alarm")
     }
 
     fun canScheduleExact(context: Context): Boolean {

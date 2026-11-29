@@ -6,6 +6,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
@@ -70,9 +71,13 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        findViewById<View>(R.id.completionBadge).background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(0xFFE53935.toInt())
+        }
         window.decorView.addOnLayoutChangeListener(windowLayoutListener)
         store = TimerStore(this)
-        store.resetLegacyOcrTasks().forEach { AlarmScheduler.cancel(this, it.id) }
+        store.resetLegacyOcrTasks().forEach { AlarmScheduler.cancelAndDismiss(this, it.id) }
         projectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
 
         findViewById<Button>(R.id.mainButton).setOnClickListener {
@@ -80,6 +85,7 @@ class MainActivity : Activity() {
         }
         findViewById<Button>(R.id.usageButton).setOnClickListener { openUsageSettings() }
         findViewById<Button>(R.id.alarmPermissionButton).setOnClickListener { openExactAlarmSettings() }
+        findViewById<Button>(R.id.overlayPermissionButton).setOnClickListener { handleOverlayButton() }
         findViewById<Button>(R.id.manualAddButton).setOnClickListener { chooseTaskToEdit() }
         findViewById<Button>(R.id.manualBoostButton).setOnClickListener { showBoostCorrection() }
         findViewById<Button>(R.id.testAlarmButton).setOnClickListener { scheduleTestAlarm() }
@@ -107,9 +113,9 @@ class MainActivity : Activity() {
         spinner.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_item,
-            listOf("自动识别世界", "固定：主世界", "固定：建筑大师基地")
+            listOf("自动识别世界", "固定：主世界", "固定：建筑大师基地", "固定：部落都城")
         ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-        spinner.setSelection(store.worldMode.coerceIn(0, 2))
+        spinner.setSelection(store.worldMode.coerceIn(0, 3))
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 store.worldMode = position
@@ -129,6 +135,7 @@ class MainActivity : Activity() {
         updateAppWindowState()
         refreshAccountSpinner()
         if (store.masterEnabled) AlarmScheduler.rescheduleAll(this)
+        refreshOverlay()
         handler.removeCallbacks(renderRunnable)
         handler.post(renderRunnable)
         pendingUpdate?.let {
@@ -184,6 +191,20 @@ class MainActivity : Activity() {
             render()
             return
         }
+        if (!Settings.canDrawOverlays(this)) {
+            AlertDialog.Builder(this)
+                .setTitle("显示游戏内悬浮球？")
+                .setMessage("授权“显示在其他应用上层”后，检测时会出现可拖动悬浮球，点击即可查看当前升级与研究。也可以不授权，仅使用检测和闹钟。")
+                .setPositiveButton("去授权") { _, _ -> openOverlaySettings() }
+                .setNegativeButton("仅检测，不显示悬浮球") { _, _ -> requestProjectionAuthorization() }
+                .show()
+            render()
+            return
+        }
+        requestProjectionAuthorization()
+    }
+
+    private fun requestProjectionAuthorization() {
         try {
             startActivityForResult(projectionManager.createScreenCaptureIntent(), REQUEST_PROJECTION)
         } catch (error: Exception) {
@@ -327,7 +348,7 @@ class MainActivity : Activity() {
             .setTitle("删除「${account.name}」？")
             .setMessage("将删除该账号的 ${ownedTasks.size} 个项目、全部倍率状态并取消对应闹钟。其他账号不受影响。")
             .setPositiveButton("确认删除") { _, _ ->
-                ownedTasks.forEach { AlarmScheduler.cancel(this, it.id) }
+                ownedTasks.forEach { AlarmScheduler.cancelAndDismiss(this, it.id) }
                 store.deleteAccount(account.id)
                 refreshAccountSpinner()
                 if (store.masterEnabled) AlarmScheduler.rescheduleAll(this)
@@ -338,7 +359,7 @@ class MainActivity : Activity() {
     }
 
     private fun chooseTaskToEdit() {
-        val tasks = store.tasks().filter { it.finishAt > System.currentTimeMillis() - 60_000L }
+        val tasks = store.tasks()
         if (tasks.isEmpty()) {
             showTaskEditor(null)
             return
@@ -442,7 +463,7 @@ class MainActivity : Activity() {
             }
             if (existing != null) {
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                    AlarmScheduler.cancel(context, existing.id)
+                    AlarmScheduler.cancelAndDismiss(context, existing.id)
                     store.deleteTask(existing.id)
                     dialog.dismiss()
                     render()
@@ -578,8 +599,12 @@ class MainActivity : Activity() {
             if (ForegroundAppMonitor.hasUsageAccess(this)) "前台权限（已授权）" else "前台检测权限"
         findViewById<Button>(R.id.alarmPermissionButton).text =
             if (AlarmScheduler.canScheduleExact(this)) "精确闹钟（已授权）" else "精确闹钟权限"
+        findViewById<Button>(R.id.overlayPermissionButton).text =
+            if (Settings.canDrawOverlays(this)) "悬浮球（已授权）" else "悬浮球权限"
 
-        val tasks = store.tasks().filter { it.finishAt > now - 60_000L }
+        val tasks = store.tasks()
+        findViewById<View>(R.id.completionBadge).visibility =
+            if (tasks.any { it.finishAt <= now }) View.VISIBLE else View.GONE
         renderAccountSections(tasks, now)
 
         val accounts = store.accounts()
@@ -631,11 +656,13 @@ class MainActivity : Activity() {
     }
 
     private fun summaryText(label: String, tasks: List<UpgradeTask>, now: Long): String {
-        val next = tasks.filter { it.alarmEnabled }.minByOrNull { it.finishAt }
+        val completedCount = tasks.count { it.finishAt <= now }
+        val next = tasks.filter { it.alarmEnabled && it.finishAt > now }.minByOrNull { it.finishAt }
+        val completedSuffix = if (completedCount > 0) " · $completedCount 个已完成待确认" else ""
         return if (next == null) {
-            "$label · 暂无已确认闹钟"
+            if (completedCount > 0) "$label · $completedCount 个已完成待确认" else "$label · 暂无已确认闹钟"
         } else {
-            "$label · 最近：${next.name} ${TimeParser.formatDuration((next.finishAt - now) / 1_000L)}"
+            "$label · 最近：${next.name} ${TimeParser.formatDuration((next.finishAt - now) / 1_000L)}$completedSuffix"
         }
     }
 
@@ -650,15 +677,18 @@ class MainActivity : Activity() {
             return
         }
         tasks.forEach { task ->
+            val completed = task.finishAt <= now
             val remaining = ((task.finishAt - now + 999L) / 1_000L).coerceAtLeast(0L)
             val state = when {
+                completed && task.alarmEnabled -> "已到时间，等待游戏内确认；也可点击手动删除"
+                completed -> "已到时间，原项目待复核；也可点击手动删除"
                 !task.alarmEnabled -> "待复核，暂未设闹钟"
-                task.finishAt <= now -> "已到时间"
                 else -> "闹钟 ${timeFormat.format(Date(task.finishAt))}"
             }
+            val durationText = if (completed) "已完成，记录保留" else "剩余 ${TimeParser.formatDuration(remaining)}"
             val boost = if (task.rateFactor > 1) " · ${task.rateFactor}×" else ""
             container.addView(TextView(this).apply {
-                text = "${task.kind.label} · ${task.name}\n剩余 ${TimeParser.formatDuration(remaining)}$boost\n$state · ${task.source}"
+                text = "${task.kind.label} · ${task.name}\n$durationText$boost\n$state · ${task.source}"
                 textSize = 15f
                 setTextColor(0xFF1D332B.toInt())
                 setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -727,6 +757,30 @@ class MainActivity : Activity() {
     }
 
     private fun isCaptureRunning(): Boolean = store.captureActive && ScreenCaptureService.isRunning
+
+    private fun handleOverlayButton() {
+        if (!Settings.canDrawOverlays(this)) {
+            openOverlaySettings()
+        } else {
+            Toast.makeText(this, "悬浮球已授权，会随实时检测显示", Toast.LENGTH_SHORT).show()
+            refreshOverlay()
+        }
+    }
+
+    private fun openOverlaySettings() {
+        runCatching {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        }.onFailure {
+            Toast.makeText(this, "请在应用管理中允许“显示在其他应用上层”，返回后再恢复检测", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun refreshOverlay() {
+        if (!isCaptureRunning()) return
+        runCatching {
+            startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_REFRESH_OVERLAY))
+        }
+    }
 
     private fun openUsageSettings() {
         runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }

@@ -1,7 +1,6 @@
 package com.jiaqi.coctimer.alarm
 
 import android.app.Activity
-import android.app.NotificationManager
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -61,9 +60,7 @@ class AlarmActivity : Activity() {
     }
 
     private fun finishAlarm() {
-        task?.let {
-            getSystemService(NotificationManager::class.java).cancel(it.id.hashCode())
-        }
+        task?.let { AlarmReceiver.dismiss(this, it.id) }
         finish()
     }
 }

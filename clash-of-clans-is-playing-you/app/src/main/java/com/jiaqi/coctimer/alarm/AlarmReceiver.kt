@@ -58,6 +58,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 enableLights(true)
                 setSound(sound, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
                 lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+                setShowBadge(true)
             }
             manager.createNotificationChannel(channel)
         }
@@ -99,5 +100,10 @@ class AlarmReceiver : BroadcastReceiver() {
 
     companion object {
         const val CHANNEL_ID = "coc_upgrade_alarms"
+
+        fun dismiss(context: Context, taskId: String) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.cancel(taskId.hashCode())
+        }
     }
 }

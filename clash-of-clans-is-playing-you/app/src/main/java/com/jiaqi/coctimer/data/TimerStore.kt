@@ -178,8 +178,6 @@ class TimerStore(context: Context) {
 
     @Synchronized
     fun prune(now: Long) {
-        val taskCutoff = now - 30L * 60L * 1_000L
-        saveTasks(readTasks().filter { it.finishAt >= taskCutoff })
         saveBoosts(readBoosts().filter { it.endsAt >= now - 60_000L })
     }
 
@@ -205,7 +203,8 @@ class TimerStore(context: Context) {
                 semantics = TimerSemantics.fromStored(item.optString("semantics")),
                 rateFactor = item.optInt("rateFactor", 1),
                 alarmEnabled = item.optBoolean("alarmEnabled", true),
-                accountId = item.optString("accountId").ifBlank { DEFAULT_ACCOUNT_ID }
+                accountId = item.optString("accountId").ifBlank { DEFAULT_ACCOUNT_ID },
+                missingAfterFinish = item.optInt("missingAfterFinish", 0).coerceAtLeast(0)
             )
         }
         return result
@@ -248,6 +247,7 @@ class TimerStore(context: Context) {
         put("rateFactor", task.rateFactor)
         put("alarmEnabled", task.alarmEnabled)
         put("accountId", task.accountId)
+        put("missingAfterFinish", task.missingAfterFinish)
     }
 
     companion object {
@@ -261,6 +261,6 @@ class TimerStore(context: Context) {
         private const val KEY_WORLD_MODE = "world_mode"
         private const val KEY_DIAGNOSTICS = "diagnostics"
         private const val KEY_LAST_UPDATE_CHECK = "last_update_check"
-        private const val KEY_STRICT_OCR_RESET = "strict_ocr_reset_v1"
+        private const val KEY_STRICT_OCR_RESET = "strict_ocr_reset_v2"
     }
 }

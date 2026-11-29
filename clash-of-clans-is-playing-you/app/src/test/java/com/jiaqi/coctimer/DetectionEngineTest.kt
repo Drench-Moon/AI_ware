@@ -3,6 +3,7 @@ package com.jiaqi.coctimer
 import com.jiaqi.coctimer.detection.DetectionEngine
 import com.jiaqi.coctimer.detection.OcrLine
 import com.jiaqi.coctimer.model.TaskKind
+import com.jiaqi.coctimer.model.UpgradeTask
 import com.jiaqi.coctimer.model.World
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -236,5 +237,104 @@ class DetectionEngineTest {
             emptyList(), 1_000, 2_000, 1, World.HOME, first.tasks, first.boosts, now + 90_001L
         )
         assertTrue(second.tasks.isEmpty())
+    }
+
+    @Test
+    fun militaryPanelAcceptsOnlyActiveResearchAndReturnsToHomeWorld() {
+        val result = engine.process(
+            listOf(
+                OcrLine("军队升级", 2_250, 20, 2_510, 70),
+                OcrLine("飞龙", 1_980, 120, 2_080, 175),
+                OcrLine("11小时3分钟", 2_500, 130, 2_700, 175),
+                OcrLine("建议升级", 2_260, 220, 2_400, 270),
+                OcrLine("亡灵", 1_980, 300, 2_080, 355),
+                OcrLine("6小时54分钟", 2_500, 310, 2_700, 355),
+                OcrLine("巨人", 1_980, 400, 2_080, 455),
+                OcrLine("5小时59分钟", 2_500, 410, 2_700, 455),
+                OcrLine("其他升级", 2_260, 510, 2_400, 560),
+                OcrLine("疗伤法术", 1_980, 610, 2_180, 665),
+                OcrLine("3小时", 2_500, 620, 2_700, 665)
+            ),
+            2_832, 1_280, 0, World.BUILDER, emptyList(), emptyList(), now
+        )
+        assertEquals(World.HOME, result.world)
+        assertEquals(1, result.tasks.size)
+        assertEquals("飞龙", result.tasks.single().name)
+        assertEquals(TaskKind.RESEARCH, result.tasks.single().kind)
+        assertEquals(39_780L, result.tasks.single().rawRemainingSeconds)
+    }
+
+    @Test
+    fun militaryPanelUsesOtherUpgradesAsCutoffWhenSuggestionHeaderIsMissing() {
+        val result = engine.process(
+            listOf(
+                OcrLine("军队升级", 2_250, 20, 2_510, 70),
+                OcrLine("飞龙", 1_980, 120, 2_080, 175),
+                OcrLine("11小时3分钟", 2_500, 130, 2_700, 175),
+                OcrLine("其他升级", 2_260, 220, 2_400, 270),
+                OcrLine("巨人", 1_980, 300, 2_080, 355),
+                OcrLine("5小时59分钟", 2_500, 310, 2_700, 355)
+            ),
+            2_832, 1_280, 0, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(listOf("飞龙"), result.tasks.map { it.name })
+    }
+
+    @Test
+    fun healingSpellMissingFirstCharacterIsCorrected() {
+        val result = engine.process(
+            listOf(
+                OcrLine("军队升级", 2_250, 20, 2_510, 70),
+                OcrLine("伤法术", 1_980, 120, 2_150, 175),
+                OcrLine("3小时", 2_500, 130, 2_700, 175),
+                OcrLine("建议升级", 2_260, 220, 2_400, 270)
+            ),
+            2_832, 1_280, 0, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals("疗伤法术", result.tasks.single().name)
+    }
+
+    @Test
+    fun detectsClanCapitalFromScreenEvidence() {
+        val result = engine.process(
+            listOf(
+                OcrLine("部落都城 · 都城之巅", 100, 20, 500, 70),
+                OcrLine("2小时", 100, 400, 250, 440)
+            ),
+            1_000, 2_000, 0, World.BUILDER, emptyList(), emptyList(), now
+        )
+        assertEquals(World.CAPITAL, result.world)
+        assertEquals(World.CAPITAL, result.tasks.single().world)
+    }
+
+    @Test
+    fun completedTaskNeedsTwoConfirmedGameAbsencesBeforeRemoval() {
+        val completed = UpgradeTask(
+            world = World.HOME,
+            kind = TaskKind.BUILDING,
+            name = "箭塔",
+            rawRemainingSeconds = 1,
+            observedAt = now - 10_000L,
+            finishAt = now - 5_000L,
+            alarmEnabled = true
+        )
+        val noOcr = engine.process(
+            emptyList(), 1_000, 2_000, 0, World.HOME, listOf(completed), emptyList(), now
+        )
+        assertEquals(1, noOcr.tasks.size)
+        assertEquals(0, noOcr.tasks.single().missingAfterFinish)
+
+        val gameWithoutOldTimer = listOf(OcrLine("主世界", 100, 20, 300, 70))
+        val firstAbsence = engine.process(
+            gameWithoutOldTimer, 1_000, 2_000, 0, World.HOME, noOcr.tasks, emptyList(), now + 3_000L
+        )
+        assertEquals(1, firstAbsence.tasks.size)
+        assertEquals(1, firstAbsence.tasks.single().missingAfterFinish)
+
+        val secondAbsence = engine.process(
+            gameWithoutOldTimer, 1_000, 2_000, 0, World.HOME,
+            firstAbsence.tasks, emptyList(), now + 6_000L
+        )
+        assertTrue(secondAbsence.tasks.isEmpty())
     }
 }

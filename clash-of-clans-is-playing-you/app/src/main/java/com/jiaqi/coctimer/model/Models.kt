@@ -12,7 +12,8 @@ data class GameAccount(
 
 enum class World(val label: String) {
     HOME("主世界"),
-    BUILDER("建筑大师基地");
+    BUILDER("建筑大师基地"),
+    CAPITAL("部落都城");
 
     companion object {
         fun fromStored(value: String?): World = entries.firstOrNull { it.name == value } ?: HOME
@@ -65,5 +66,6 @@ data class UpgradeTask(
     val semantics: TimerSemantics = TimerSemantics.UNKNOWN,
     val rateFactor: Int = 1,
     val alarmEnabled: Boolean = true,
-    val accountId: String = DEFAULT_ACCOUNT_ID
+    val accountId: String = DEFAULT_ACCOUNT_ID,
+    val missingAfterFinish: Int = 0
 )
