@@ -1,6 +1,8 @@
-# Clash of Clans Is Playing You!
+# Game plays you
 
-> **Current Version:** v0.2.0 — **Pure HarmonyOS Edition (via DroiTong)**
+**Clash of Clans Is Playing You!**
+
+> **Current Version:** v0.3.0 — **Pure HarmonyOS Edition (via DroiTong)**
 
 ## Overview
 
@@ -10,13 +12,13 @@
 
 ## Download
 
-[Download CocTimer v0.2.0 — Pure HarmonyOS Edition](./dist/CocTimer-v0.2.0-pure-harmonyos.apk)
+[Download Game plays you v0.3.0 — Pure HarmonyOS Edition](./dist/Game-plays-you-v0.3.0-pure-harmonyos.apk)
 
-- 文件大小：47,165,155 bytes（约 45 MiB）
+- 文件大小：47,948,908 bytes（约 45.7 MiB）
 - Package：`com.jiaqi.coctimer`
 - Minimum Android：Android 8.0（API 26）
 - Target Android：API 35
-- SHA-256：`0085774EC2737174D1DAAD116D5D922FF318CD8EF913CE0FAB798DB899632934`
+- SHA-256：`58430C0D0A47D52550D1D96D80DA33842A99FC4FFDD113988DFB3DDFB1239FEA`
 
 当前 APK 使用测试签名。后续更新应沿用相同签名，以便覆盖安装并保留本地数据。
 
@@ -30,6 +32,14 @@
 - **Independent Reminders：**游戏退后台或应用被清理后停止 OCR，但已有系统闹钟继续保留。
 - **Manual Correction：**支持手动补录、项目校正、倍率校正及 5 秒测试闹钟。
 - **Offline OCR：**识别模型随 APK 打包，无需联网下载模型。
+- **In-App Updates：**自动或手动检查 GitHub Release，显示更新日志并跳转浏览器下载。
+- **Custom Branding：**应用名称统一为 Game plays you，使用定制桌面图标。
+
+## In-App Updates
+
+应用启动后最多每 12 小时自动检查一次，也可以随时点击“检查更新”。更新检查只读取 `Drench-Moon/AI_ware` 仓库中标签以 `game-plays-you-v` 开头的正式 Release，不会把其他子项目的 Release 当作本软件更新。
+
+发现更高版本后，应用会显示版本号和更新日志。点击“下载更新”跳转到浏览器中的 APK 地址，或点击“查看更新详情”打开 Release 页面。下载后直接覆盖安装，不要先卸载，以保留账号和闹钟。
 
 ## Supported Boosts
 
@@ -88,7 +98,8 @@
 ## Privacy and Safety
 
 - 不读取游戏内存，不注入代码，不自动点击，不使用无障碍控制游戏。
-- 不申请 `INTERNET` 或 `ACCESS_NETWORK_STATE` 权限，OCR 在本地完成。
+- `INTERNET` 权限仅用于读取公开 GitHub Release 更新信息；OCR 在本地完成，不上传游戏画面或计时数据。
+- 不申请 `ACCESS_NETWORK_STATE` 权限，不提供自动下载或静默安装。
 - 使用情况访问权限仅用于确认《部落冲突》是否位于前台，避免读取其他应用内容。
 - 系统录屏授权由用户主动开启，每次授权策略以系统为准。
 
@@ -116,11 +127,11 @@ Windows 构建路径建议只包含 ASCII 字符，避免部分 Android 与测�
 
 当前版本已完成：
 
-- 15 个 JVM 单元测试，覆盖时间解析、倍率计算、双世界分类和多账号隔离。
+- 21 个 JVM 单元测试，覆盖时间解析、倍率计算、双世界分类、多账号隔离、前台状态和版本比较。
 - Android Lint。
 - Debug APK 构建。
 - APK 签名校验。
-- 安装包权限检查，确认未合并网络权限。
+- 安装包权限检查，确认 `INTERNET` 仅用于更新检查，且未合并 `ACCESS_NETWORK_STATE`。
 - SHA-256 文件校验。
 
 ## Directory Structure

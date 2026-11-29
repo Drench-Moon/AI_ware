@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
@@ -33,6 +34,8 @@ import com.jiaqi.coctimer.model.TaskKind
 import com.jiaqi.coctimer.model.TimerSemantics
 import com.jiaqi.coctimer.model.UpgradeTask
 import com.jiaqi.coctimer.model.World
+import com.jiaqi.coctimer.update.AppUpdate
+import com.jiaqi.coctimer.update.UpdateChecker
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -47,6 +50,15 @@ class MainActivity : Activity() {
     private val timeFormat = SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault())
     private var pendingEnable = false
     private var suppressAccountChanges = false
+    private var activityVisible = false
+    private var updateCheckInProgress = false
+    private var pendingUpdate: AppUpdate? = null
+    private val currentVersionName: String by lazy {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "0.0.0"
+    }
+    private val windowLayoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        updateAppWindowState()
+    }
 
     private val renderRunnable = object : Runnable {
         override fun run() {
@@ -58,6 +70,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        window.decorView.addOnLayoutChangeListener(windowLayoutListener)
         store = TimerStore(this)
         projectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
 
@@ -70,6 +83,9 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.manualBoostButton).setOnClickListener { showBoostCorrection() }
         findViewById<Button>(R.id.testAlarmButton).setOnClickListener { scheduleTestAlarm() }
         findViewById<Button>(R.id.accountManagerButton).setOnClickListener { showAccountManager() }
+        findViewById<Button>(R.id.updateButton).setOnClickListener { checkForUpdates(manual = true) }
+        findViewById<TextView>(R.id.updateStatusText).text =
+            "当前版本 v$currentVersionName · 更新检查仅读取 GitHub 发布信息，不上传识别数据"
 
         accountSpinner = findViewById(R.id.accountSpinner)
         accountSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -101,17 +117,50 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        activityVisible = true
+        updateAppWindowState()
+    }
+
     override fun onResume() {
         super.onResume()
+        updateAppWindowState()
         refreshAccountSpinner()
         if (store.masterEnabled) AlarmScheduler.rescheduleAll(this)
         handler.removeCallbacks(renderRunnable)
         handler.post(renderRunnable)
+        pendingUpdate?.let {
+            pendingUpdate = null
+            showUpdateDialog(it)
+        }
+        maybeCheckForUpdates()
     }
 
     override fun onPause() {
         handler.removeCallbacks(renderRunnable)
         super.onPause()
+    }
+
+    override fun onStop() {
+        activityVisible = false
+        updateAppWindowState()
+        super.onStop()
+    }
+
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode)
+        updateAppWindowState()
+    }
+
+    private fun updateAppWindowState() {
+        val bounds = Rect()
+        val hasBounds = window.decorView.getGlobalVisibleRect(bounds)
+        ScreenCaptureService.updateAppWindow(
+            visible = activityVisible,
+            multiWindow = isInMultiWindowMode,
+            bounds = bounds.takeIf { hasBounds }
+        )
     }
 
     private fun beginEnable() {
@@ -621,6 +670,61 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun maybeCheckForUpdates() {
+        val now = System.currentTimeMillis()
+        val lastCheck = store.lastUpdateCheckAt
+        if (now < lastCheck || now - lastCheck >= UPDATE_CHECK_INTERVAL_MS) checkForUpdates(manual = false)
+    }
+
+    private fun checkForUpdates(manual: Boolean) {
+        if (updateCheckInProgress) {
+            if (manual) Toast.makeText(this, "正在检查更新，请稍候", Toast.LENGTH_SHORT).show()
+            return
+        }
+        updateCheckInProgress = true
+        store.lastUpdateCheckAt = System.currentTimeMillis()
+        findViewById<TextView>(R.id.updateStatusText).text = "当前版本 v$currentVersionName · 正在检查 GitHub 更新…"
+        Thread({
+            val result = runCatching { UpdateChecker.check(currentVersionName) }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                updateCheckInProgress = false
+                result.onSuccess { update ->
+                    if (update == null) {
+                        findViewById<TextView>(R.id.updateStatusText).text = "当前已是最新版本（v$currentVersionName）"
+                        if (manual) Toast.makeText(this, "当前已是最新版本", Toast.LENGTH_SHORT).show()
+                    } else {
+                        findViewById<TextView>(R.id.updateStatusText).text =
+                            "发现新版本 v${update.version} · 当前版本 v$currentVersionName"
+                        if (activityVisible) showUpdateDialog(update) else pendingUpdate = update
+                    }
+                }.onFailure { error ->
+                    val message = error.message ?: error.javaClass.simpleName
+                    findViewById<TextView>(R.id.updateStatusText).text = "更新检查失败：$message"
+                    if (manual) Toast.makeText(this, "检查失败：$message", Toast.LENGTH_LONG).show()
+                }
+            }
+        }, "github-update-check").start()
+    }
+
+    private fun showUpdateDialog(update: AppUpdate) {
+        val notes = update.notes.trim().take(1_500).ifBlank { "请前往发布页查看本次更新内容。" }
+        AlertDialog.Builder(this)
+            .setTitle("发现 Game plays you v${update.version}")
+            .setMessage("当前版本：v$currentVersionName\n新版本：v${update.version}\n\n$notes\n\n下载后请覆盖安装，不要先卸载，以保留账号和闹钟。")
+            .setPositiveButton(if (update.downloadUrl == null) "打开发布页" else "下载更新") { _, _ ->
+                openUpdateLink(update.downloadUrl ?: update.pageUrl)
+            }
+            .setNeutralButton("查看更新详情") { _, _ -> openUpdateLink(update.pageUrl) }
+            .setNegativeButton("稍后", null)
+            .show()
+    }
+
+    private fun openUpdateLink(url: String) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            .onFailure { Toast.makeText(this, "无法打开浏览器，请在电脑访问 GitHub 发布页", Toast.LENGTH_LONG).show() }
+    }
+
     private fun isCaptureRunning(): Boolean = store.captureActive && ScreenCaptureService.isRunning
 
     private fun openUsageSettings() {
@@ -646,5 +750,6 @@ class MainActivity : Activity() {
         private const val REQUEST_PROJECTION = 4101
         private const val REQUEST_NOTIFICATIONS = 4102
         private const val REQUEST_TEST_NOTIFICATIONS = 4103
+        private const val UPDATE_CHECK_INTERVAL_MS = 12L * 60L * 60L * 1_000L
     }
 }

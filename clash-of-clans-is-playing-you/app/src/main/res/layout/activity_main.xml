@@ -13,7 +13,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="部落计时助手"
+            android:text="Game plays you"
             android:textColor="#142A24"
             android:textSize="28sp"
             android:textStyle="bold" />
@@ -22,7 +22,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="本地 OCR · 不读游戏内存 · 不自动操作"
+            android:text="本地 OCR · 不读游戏内存 · 仅更新检查联网"
             android:textColor="#52645D"
             android:textSize="14sp" />
 
@@ -47,7 +47,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="游戏退后台或应用被清理时仅停止检测，已有闹钟继续；在此主动关闭才取消全部闹钟。"
+            android:text="计时助手切后台不会主动关闭检测；小窗时忽略本应用遮挡区域。游戏退后台、锁屏或进程被清理时暂停检测，已有闹钟继续。"
             android:textColor="#6B6250"
             android:textSize="12sp" />
 
@@ -137,6 +137,22 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:text="5 秒后测试闹钟" />
+
+        <Button
+            android:id="@+id/updateButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="检查更新" />
+
+        <TextView
+            android:id="@+id/updateStatusText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="#52645D"
+            android:textIsSelectable="true"
+            android:textSize="12sp" />
 
         <LinearLayout
             android:id="@+id/accountList"

@@ -10,6 +10,9 @@ class TimeParserTest {
     fun parsesChineseDuration() {
         assertEquals(93_784L, TimeParser.parseSeconds("1天 2小时 3分钟 4秒"))
         assertEquals(3_599L, TimeParser.parseSeconds("59分 59秒"))
+        assertEquals(31_680L, TimeParser.parseSeconds("8小时48分钟"))
+        assertEquals(39_180L, TimeParser.parseSeconds("10小时53分钟"))
+        assertEquals(57_480L, TimeParser.parseSeconds("15小时58分钟"))
     }
 
     @Test

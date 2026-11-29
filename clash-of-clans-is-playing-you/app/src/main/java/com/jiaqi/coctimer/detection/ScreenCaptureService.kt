@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.graphics.Point
+import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.Image
@@ -52,6 +53,8 @@ class ScreenCaptureService : Service() {
     private var projectionCallback: MediaProjection.Callback? = null
     private var captureWidth = 0
     private var captureHeight = 0
+    private var sourceDisplayWidth = 0
+    private var sourceDisplayHeight = 0
     private var processing = false
     private var stopping = false
     private var lastWorld = World.HOME
@@ -134,9 +137,19 @@ class ScreenCaptureService : Service() {
             return
         }
         val now = System.currentTimeMillis()
-        if (!foregroundMonitor.isGameForeground(now)) {
-            store.diagnostics = "《部落冲突》不在前台：实时检测暂停，已有闹钟继续。"
+        val gameForeground = foregroundMonitor.isGameForeground(now)
+        val appWindowCapture = appWindowVisible && appWindowInMultiWindow &&
+            foregroundMonitor.isGameLikelyVisibleBehindApp()
+        if (!gameForeground && !appWindowCapture) {
+            store.diagnostics = if (appWindowVisible && appWindowInMultiWindow) {
+                "小窗模式：请先从《部落冲突》进入小窗，再保持游戏画面可见。已有闹钟继续。"
+            } else {
+                "《部落冲突》不在前台：实时检测暂停，已有闹钟继续。"
+            }
             return
+        }
+        if (appWindowCapture) {
+            store.diagnostics = "小窗检测中：正在忽略计时助手窗口区域，已有闹钟继续。"
         }
         if (processing) return
         try {
@@ -169,9 +182,10 @@ class ScreenCaptureService : Service() {
                 OcrLine(line.text, box.left, box.top, box.right, box.bottom)
             }
         }
+        val visibleLines = filterOwnWindow(lines, width, height)
         val now = System.currentTimeMillis()
         val result = engine.process(
-            lines = lines,
+            lines = visibleLines,
             width = width,
             height = height,
             worldMode = store.worldMode,
@@ -183,9 +197,27 @@ class ScreenCaptureService : Service() {
         )
         lastWorld = result.world
         store.saveDetection(result.tasks, result.boosts)
-        store.diagnostics = "账号「${store.activeAccount().name}」 · ${result.diagnostics}"
+        val windowSuffix = if (appWindowVisible && appWindowInMultiWindow) " · 已排除小窗遮挡区域" else ""
+        store.diagnostics = "账号「${store.activeAccount().name}」 · ${result.diagnostics}$windowSuffix"
         store.prune(now)
         AlarmScheduler.rescheduleAll(this)
+    }
+
+    private fun filterOwnWindow(lines: List<OcrLine>, width: Int, height: Int): List<OcrLine> {
+        if (!appWindowVisible || !appWindowInMultiWindow) return lines
+        val bounds = appWindowBounds ?: return lines
+        if (sourceDisplayWidth <= 0 || sourceDisplayHeight <= 0) return lines
+        val scaleX = width.toFloat() / sourceDisplayWidth
+        val scaleY = height.toFloat() / sourceDisplayHeight
+        val blockedLeft = bounds.left * scaleX
+        val blockedTop = bounds.top * scaleY
+        val blockedRight = bounds.right * scaleX
+        val blockedBottom = bounds.bottom * scaleY
+        return lines.filterNot { line ->
+            val centerX = (line.left + line.right) / 2f
+            val centerY = (line.top + line.bottom) / 2f
+            centerX in blockedLeft..blockedRight && centerY in blockedTop..blockedBottom
+        }
     }
 
     private fun ensureDisplay() {
@@ -195,6 +227,8 @@ class ScreenCaptureService : Service() {
         @Suppress("DEPRECATION")
         display.getRealSize(size)
         if (size.x <= 0 || size.y <= 0) return
+        sourceDisplayWidth = size.x
+        sourceDisplayHeight = size.y
         val scale = min(1.0, 1_920.0 / max(size.x, size.y))
         val width = ((size.x * scale).toInt()).coerceAtLeast(2) and -2
         val height = ((size.y * scale).toInt()).coerceAtLeast(2) and -2
@@ -242,7 +276,7 @@ class ScreenCaptureService : Service() {
         }
         val notification = builder
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("部落计时助手正在检测")
+            .setContentTitle("Game plays you 正在检测")
             .setContentText("仅识别前台的部落冲突画面 · 点击管理")
             .setOngoing(true)
             .setContentIntent(contentIntent)
@@ -252,11 +286,6 @@ class ScreenCaptureService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
-    }
-
-    override fun onTaskRemoved(rootIntent: Intent?) {
-        store.captureActive = false
-        stopSelf()
     }
 
     override fun onDestroy() {
@@ -295,6 +324,21 @@ class ScreenCaptureService : Service() {
         @Volatile
         var isRunning: Boolean = false
             private set
+
+        @Volatile
+        private var appWindowVisible = false
+
+        @Volatile
+        private var appWindowInMultiWindow = false
+
+        @Volatile
+        private var appWindowBounds: Rect? = null
+
+        fun updateAppWindow(visible: Boolean, multiWindow: Boolean, bounds: Rect?) {
+            appWindowVisible = visible
+            appWindowInMultiWindow = multiWindow
+            appWindowBounds = bounds?.let(::Rect)
+        }
 
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"

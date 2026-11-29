@@ -159,6 +159,10 @@ class TimerStore(context: Context) {
         get() = prefs.getString(KEY_DIAGNOSTICS, "尚未识别。开启后返回游戏，并打开能看到倒计时的界面。") ?: ""
         set(value) = prefs.edit().putString(KEY_DIAGNOSTICS, value.take(5_000)).apply()
 
+    var lastUpdateCheckAt: Long
+        get() = prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_UPDATE_CHECK, value).apply()
+
     @Synchronized
     fun prune(now: Long) {
         val taskCutoff = now - 30L * 60L * 1_000L
@@ -243,5 +247,6 @@ class TimerStore(context: Context) {
         private const val KEY_CAPTURE_ACTIVE = "capture_active"
         private const val KEY_WORLD_MODE = "world_mode"
         private const val KEY_DIAGNOSTICS = "diagnostics"
+        private const val KEY_LAST_UPDATE_CHECK = "last_update_check"
     }
 }
