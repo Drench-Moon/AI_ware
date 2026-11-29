@@ -164,6 +164,19 @@ class TimerStore(context: Context) {
         set(value) = prefs.edit().putLong(KEY_LAST_UPDATE_CHECK, value).apply()
 
     @Synchronized
+    fun resetLegacyOcrTasks(): List<UpgradeTask> {
+        if (prefs.getBoolean(KEY_STRICT_OCR_RESET, false)) return emptyList()
+        val existing = readTasks()
+        val removed = existing.filter { it.source.startsWith("OCR") }
+        saveTasks(existing.filterNot { it.source.startsWith("OCR") })
+        prefs.edit().putBoolean(KEY_STRICT_OCR_RESET, true).apply()
+        if (removed.isNotEmpty()) {
+            diagnostics = "已清除 ${removed.size} 个旧版自动识别项目及其闹钟；手动补录/校正项目已保留。"
+        }
+        return removed
+    }
+
+    @Synchronized
     fun prune(now: Long) {
         val taskCutoff = now - 30L * 60L * 1_000L
         saveTasks(readTasks().filter { it.finishAt >= taskCutoff })
@@ -248,5 +261,6 @@ class TimerStore(context: Context) {
         private const val KEY_WORLD_MODE = "world_mode"
         private const val KEY_DIAGNOSTICS = "diagnostics"
         private const val KEY_LAST_UPDATE_CHECK = "last_update_check"
+        private const val KEY_STRICT_OCR_RESET = "strict_ocr_reset_v1"
     }
 }

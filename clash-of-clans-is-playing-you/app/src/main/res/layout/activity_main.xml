@@ -47,7 +47,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="计时助手切后台不会主动关闭检测；小窗时忽略本应用遮挡区域。游戏退后台、锁屏或进程被清理时暂停检测，已有闹钟继续。"
+            android:text="只识别正在进行的项目，不读取“建议升级”列表，并过滤应用自身文字。游戏退后台、锁屏或进程被清理时暂停检测，已有闹钟继续。"
             android:textColor="#6B6250"
             android:textSize="12sp" />
 

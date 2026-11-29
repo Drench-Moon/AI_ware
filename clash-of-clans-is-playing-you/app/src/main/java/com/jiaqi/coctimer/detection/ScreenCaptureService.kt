@@ -184,13 +184,14 @@ class ScreenCaptureService : Service() {
         }
         val visibleLines = filterOwnWindow(lines, width, height)
         val now = System.currentTimeMillis()
+        val previousTasks = store.tasks()
         val result = engine.process(
             lines = visibleLines,
             width = width,
             height = height,
             worldMode = store.worldMode,
             previousWorld = lastWorld,
-            oldTasks = store.tasks(),
+            oldTasks = previousTasks,
             oldBoosts = store.boosts(),
             now = now,
             accountId = store.activeAccountId
@@ -200,6 +201,8 @@ class ScreenCaptureService : Service() {
         val windowSuffix = if (appWindowVisible && appWindowInMultiWindow) " · 已排除小窗遮挡区域" else ""
         store.diagnostics = "账号「${store.activeAccount().name}」 · ${result.diagnostics}$windowSuffix"
         store.prune(now)
+        val remainingIds = store.tasks().mapTo(mutableSetOf()) { it.id }
+        previousTasks.filterNot { it.id in remainingIds }.forEach { AlarmScheduler.cancel(this, it.id) }
         AlarmScheduler.rescheduleAll(this)
     }
 

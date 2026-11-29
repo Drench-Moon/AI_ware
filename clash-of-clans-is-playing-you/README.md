@@ -2,7 +2,7 @@
 
 **Clash of Clans Is Playing You!**
 
-> **Current Version:** v0.3.0 — **Pure HarmonyOS Edition (via DroiTong)**
+> **Current Version:** v0.4.0 — **Pure HarmonyOS Edition (via DroiTong)**
 
 ## Overview
 
@@ -12,13 +12,13 @@
 
 ## Download
 
-[Download Game plays you v0.3.0 — Pure HarmonyOS Edition](./dist/Game-plays-you-v0.3.0-pure-harmonyos.apk)
+[Download Game plays you v0.4.0 — Pure HarmonyOS Edition](./dist/Game-plays-you-v0.4.0-pure-harmonyos.apk)
 
-- 文件大小：47,948,908 bytes（约 45.7 MiB）
+- 文件大小：47,994,310 bytes（约 45.8 MiB）
 - Package：`com.jiaqi.coctimer`
 - Minimum Android：Android 8.0（API 26）
 - Target Android：API 35
-- SHA-256：`58430C0D0A47D52550D1D96D80DA33842A99FC4FFDD113988DFB3DDFB1239FEA`
+- SHA-256：`68757F8175205429BD8B140C7209D55BF8A9D0D79CF42E3D7D0CA8B7CA4E6B05`
 
 当前 APK 使用测试签名。后续更新应沿用相同签名，以便覆盖安装并保留本地数据。
 
@@ -33,6 +33,7 @@
 - **Manual Correction：**支持手动补录、项目校正、倍率校正及 5 秒测试闹钟。
 - **Offline OCR：**识别模型随 APK 打包，无需联网下载模型。
 - **In-App Updates：**自动或手动检查 GitHub Release，显示更新日志并跳转浏览器下载。
+- **Strict OCR Filtering：**排除“建议升级”列表、应用自身小窗文字和无进行中证据的研究选项；位置与剩余时间一致的重复项目只保留一个。
 - **Custom Branding：**应用名称统一为 Game plays you，使用定制桌面图标。
 
 ## In-App Updates
@@ -85,6 +86,7 @@
 - 所有账号已创建的闹钟同时有效，不受当前选中账号影响。
 - 删除账号会取消该账号的全部闹钟并删除对应记录，不影响其他账号。
 - 从旧版升级时，已有数据会自动归入“账号 1”。请直接覆盖安装，不要先卸载。
+- 升级到 v0.4.0 后首次启动会一次性清除旧版 OCR 自动项目并取消对应闹钟，避免旧误报继续触发；手动补录/校正项目保留，真实项目需重新连续识别两次后才建闹钟。
 
 ## Alarm Behavior
 
@@ -127,7 +129,7 @@ Windows 构建路径建议只包含 ASCII 字符，避免部分 Android 与测�
 
 当前版本已完成：
 
-- 21 个 JVM 单元测试，覆盖时间解析、倍率计算、双世界分类、多账号隔离、前台状态和版本比较。
+- 28 个 JVM 单元测试，覆盖时间解析、倍率计算、双世界分类、多账号隔离、前台状态、版本比较，以及建议升级、自身小窗文字和研究选项的误报过滤。
 - Android Lint。
 - Debug APK 构建。
 - APK 签名校验。

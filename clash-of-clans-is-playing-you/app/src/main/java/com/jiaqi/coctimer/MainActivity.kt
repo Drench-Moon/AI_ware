@@ -72,6 +72,7 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
         window.decorView.addOnLayoutChangeListener(windowLayoutListener)
         store = TimerStore(this)
+        store.resetLegacyOcrTasks().forEach { AlarmScheduler.cancel(this, it.id) }
         projectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
 
         findViewById<Button>(R.id.mainButton).setOnClickListener {

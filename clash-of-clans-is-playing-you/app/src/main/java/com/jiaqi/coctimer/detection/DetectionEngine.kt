@@ -35,7 +35,9 @@ class DetectionEngine {
         val world: World,
         val kind: TaskKind,
         val name: String,
-        val slot: String
+        val slot: String,
+        val centerX: Int,
+        val top: Int
     )
 
     private data class BoostRule(
@@ -65,7 +67,11 @@ class DetectionEngine {
         now: Long,
         accountId: String = DEFAULT_ACCOUNT_ID
     ): DetectionResult {
-        val ordered = lines.filter { it.text.isNotBlank() }.sortedWith(compareBy(OcrLine::top, OcrLine::left))
+        val rawLines = lines.filter { it.text.isNotBlank() }
+        val appUiPresent = rawLines.any { isStrongOwnAppText(it.text) }
+        val ordered = rawLines
+            .filterNot { isStrongOwnAppText(it.text) || (appUiPresent && isOwnAppSectionText(it.text)) }
+            .sortedWith(compareBy(OcrLine::top, OcrLine::left))
         val world = detectWorld(ordered, worldMode, previousWorld)
         val usedDurationLines = mutableSetOf<Int>()
         val detectedBoosts = detectBoosts(ordered, oldBoosts, usedDurationLines, now, accountId)
@@ -76,19 +82,73 @@ class DetectionEngine {
             .distinctBy { "${it.accountId}:${it.world}:${it.kind}:${it.factor}" }
 
         val candidates = mutableListOf<Candidate>()
+        val panelTitle = ordered.firstOrNull { isBuildingPanelTitle(it.text) }
+        val suggestionHeader = ordered.firstOrNull { containsAny(it.text, listOf("建议升级", "建議升級", "suggestedupgrades")) }
+        val panelOpen = panelTitle != null || suggestionHeader != null || ordered.any {
+            containsAny(it.text, listOf("临时工人", "排队建造", "建筑和英雄"))
+        }
+        val researchPanelOpen = ordered.any {
+            it.centerX >= width * 64 / 100 && containsAny(it.text, listOf("实验室", "實驗室", "laboratory"))
+        }
+        val activeResearchEvidence = ordered.any {
+            containsAny(it.text, listOf("正在研究", "当前研究", "研究中", "研究剩余", "剩余时间", "researching"))
+        }
+        var ignoredPanelTimers = 0
+        var ignoredResearchTimers = 0
         ordered.forEachIndexed { index, line ->
             if (index in usedDurationLines || isBoostText(line.text) || isIgnoredTimer(line.text)) return@forEachIndexed
             val raw = TimeParser.parseSeconds(line.text) ?: return@forEachIndexed
+            val inRightPanel = panelOpen && line.centerX >= width * 64 / 100
+            if (inRightPanel) {
+                val beforeSuggestions = suggestionHeader != null && line.centerY < suggestionHeader.centerY
+                val afterTitle = panelTitle == null || line.centerY > panelTitle.centerY
+                if (!beforeSuggestions || !afterTitle) {
+                    ignoredPanelTimers++
+                    return@forEachIndexed
+                }
+            }
             val context = nearbyText(ordered, index, 130)
-            val kind = if (containsAny(context, listOf("研究", "实验室", "實驗室", "research", "laboratory"))) {
+            val kind = if (
+                (researchPanelOpen && line.centerX >= width * 64 / 100) ||
+                containsAny(context, listOf("研究", "实验室", "實驗室", "research", "laboratory"))
+            ) {
                 TaskKind.RESEARCH
             } else {
                 TaskKind.BUILDING
             }
+            if (kind == TaskKind.RESEARCH && !activeResearchEvidence && line.centerX >= width * 64 / 100) {
+                ignoredResearchTimers++
+                return@forEachIndexed
+            }
             val slot = "${(line.centerX * 12 / width.coerceAtLeast(1))}:${(line.centerY * 12 / height.coerceAtLeast(1))}"
             val name = findName(ordered, index) ?: "${kind.label} ${candidates.size + 1}"
-            candidates += Candidate(raw, world, kind, name, slot)
+            candidates += Candidate(raw, world, kind, name, slot, line.centerX, line.top)
         }
+        val namedPanelCandidates = candidates.filter {
+            panelOpen && it.centerX >= width * 64 / 100 && !isGenericTaskName(it.name)
+        }
+        val deduplicated = candidates.filter { candidate ->
+            val isBuildingBubble = candidate.centerX < width * 64 / 100
+            !isBuildingBubble || namedPanelCandidates.none { named ->
+                named.world == candidate.world && named.kind == candidate.kind &&
+                    abs(named.rawSeconds - candidate.rawSeconds) <= DUPLICATE_RAW_TOLERANCE_SECONDS
+            }
+        }
+        candidates.clear()
+        candidates.addAll(deduplicated)
+        val researchToRemove = candidates.filter { it.kind == TaskKind.RESEARCH }
+            .groupBy { it.world }
+            .flatMap { (_, research) ->
+                when {
+                    research.size <= 1 -> emptyList()
+                    activeResearchEvidence -> research.sortedBy { it.top }.drop(1)
+                    else -> research
+                }
+            }
+        ignoredResearchTimers += researchToRemove.size
+        candidates.removeAll(researchToRemove.toSet())
+        val rejectedOverflow = candidates.size > MAX_CANDIDATES_PER_FRAME
+        if (rejectedOverflow) candidates.clear()
 
         val available = oldTasks.toMutableList()
         val updated = mutableListOf<UpgradeTask>()
@@ -140,11 +200,19 @@ class DetectionEngine {
         }
 
         val touchedIds = updated.map { it.id }.toSet()
-        val untouched = oldTasks.filter { it.id !in touchedIds }
+        val untouched = oldTasks.filter { it.id !in touchedIds }.filterNot { task ->
+            task.accountId == accountId && !task.alarmEnabled && task.source.startsWith("OCR") &&
+                now - task.observedAt >= PENDING_TASK_TTL_MS
+        }
         val allTasks = (untouched + updated).distinctBy { it.id }.sortedBy { it.finishAt }
         val rawPreview = ordered.take(24).joinToString(" | ") { it.text }.take(1_200)
+        val exclusions = buildString {
+            if (ignoredPanelTimers > 0) append("已排除 $ignoredPanelTimers 个建议或未确认区域倒计时。")
+            if (ignoredResearchTimers > 0) append("已排除 $ignoredResearchTimers 个无进行中证据的研究倒计时。")
+            if (rejectedOverflow) append("候选数量异常，本帧不创建项目。")
+        }
         val diagnostics = "${world.label}：发现 ${candidates.size} 个倒计时，${detectedBoosts.size} 个加速状态。" +
-            "新项目连续两次一致后建闹钟。\nOCR：$rawPreview"
+            "新项目连续两次一致后建闹钟。$exclusions\nOCR：$rawPreview"
         return DetectionResult(allTasks, boosts, world, diagnostics)
     }
 
@@ -154,7 +222,7 @@ class DetectionEngine {
         val all = lines.joinToString(" ") { compact(it.text) }
         return when {
             containsAny(all, listOf("建筑大师基地", "建筑大师", "builderbase", "星空实验室", "星辰实验室")) -> World.BUILDER
-            containsAny(all, listOf("主世界", "家乡村庄", "homevillage")) -> World.HOME
+            containsAny(all, listOf("主世界", "家乡村庄", "homevillage", "野蛮人之王", "弓箭女皇", "暗黑重油钻井", "圣水收集器")) -> World.HOME
             else -> previous
         }
     }
@@ -249,15 +317,27 @@ class DetectionEngine {
 
     private fun findName(lines: List<OcrLine>, index: Int): String? {
         val anchor = lines[index]
+        val sameRow = lines.withIndex()
+            .filter { (otherIndex, line) ->
+                otherIndex != index && abs(line.centerY - anchor.centerY) <= max(48, anchor.bottom - anchor.top) &&
+                    anchor.left - line.right in -24..700 && isValidName(line)
+            }
+            .minByOrNull { (_, line) -> abs(anchor.left - line.right) + abs(anchor.centerY - line.centerY) }
+        if (sameRow != null) return sameRow.value.text.trim()
         return lines.withIndex()
             .filter { (otherIndex, line) ->
-                otherIndex != index && line.bottom <= anchor.top + 12 && anchor.top - line.bottom in 0..130 &&
-                    TimeParser.parseSeconds(line.text) == null && !isBoostText(line.text) &&
-                    line.text.length in 2..24 && !isIgnoredTimer(line.text)
+                otherIndex != index && line.bottom <= anchor.top + 12 && anchor.top - line.bottom in 0..130 && isValidName(line)
             }
             .minByOrNull { (_, line) -> abs(anchor.centerX - line.centerX) + abs(anchor.top - line.bottom) }
             ?.value?.text?.trim()
     }
+
+    private fun isGenericTaskName(name: String): Boolean =
+        name.startsWith("建筑升级 ") || name.startsWith("实验研究 ")
+
+    private fun isValidName(line: OcrLine): Boolean =
+        TimeParser.parseSeconds(line.text) == null && !isBoostText(line.text) &&
+            !isStrongOwnAppText(line.text) && line.text.trim().length in 2..24 && line.text.any { it.isLetter() }
 
     private fun nearbyText(lines: List<OcrLine>, index: Int, distance: Int): String {
         val anchor = lines[index]
@@ -270,9 +350,28 @@ class DetectionEngine {
             containsAny(value, listOf("加速中", "boostactive"))
     }
 
+    private fun isStrongOwnAppText(text: String): Boolean {
+        val value = compact(text)
+        return containsAny(value, listOf(
+            "gameplaysyou", "部落计时助手", "待复核", "暂未设闹钟", "闹钟", "手动补录", "倍率校正",
+            "当前检测账号", "账号管理", "检查更新", "当前版本", "有效闹钟", "实时检测", "ocr",
+            "已有闹钟", "加速状态", "新项目连续两次"
+        )) || (value.startsWith("剩余") && !value.startsWith("剩余时间"))
+    }
+
+    private fun isOwnAppSectionText(text: String): Boolean = containsAny(
+        text, listOf("主世界", "建筑大师基地", "建筑升级", "实验研究", "关闭检测", "手动添加")
+    )
+
+    private fun isBuildingPanelTitle(text: String): Boolean =
+        containsAny(text, listOf("建筑与英雄", "建筑和英雄", "buildingsandheroes"))
+
     private fun isIgnoredTimer(text: String): Boolean = containsAny(
         compact(text),
-        listOf("训练", "捐献", "冷却", "胜利之星", "宝箱", "部落战", "赛季", "恢复", "增援", "cooldown", "training")
+        listOf(
+            "训练", "捐献", "冷却", "胜利之星", "宝箱", "部落战", "赛季", "恢复", "增援",
+            "建议升级", "建議升級", "suggestedupgrades", "cooldown", "training"
+        )
     )
 
     private fun compact(text: String): String = text.lowercase().replace(Regex("\\s+"), "")
@@ -284,4 +383,10 @@ class DetectionEngine {
 
     private fun sameScope(first: Boost, second: Boost): Boolean =
         first.accountId == second.accountId && first.world == second.world && first.kind == second.kind
+
+    companion object {
+        private const val MAX_CANDIDATES_PER_FRAME = 10
+        private const val PENDING_TASK_TTL_MS = 90_000L
+        private const val DUPLICATE_RAW_TOLERANCE_SECONDS = 90L
+    }
 }
