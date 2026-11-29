@@ -1,0 +1,240 @@
+package com.jiaqi.coctimer
+
+import com.jiaqi.coctimer.detection.DetectionEngine
+import com.jiaqi.coctimer.detection.OcrLine
+import com.jiaqi.coctimer.model.TaskKind
+import com.jiaqi.coctimer.model.World
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DetectionEngineTest {
+    private val engine = DetectionEngine()
+    private val now = 1_800_000_000_000L
+
+    @Test
+    fun newTimerNeedsTwoConsistentReadingsBeforeAlarm() {
+        val lines = listOf(OcrLine("2小时", 100, 100, 250, 140))
+        val first = engine.process(lines, 1_000, 2_000, 1, World.HOME, emptyList(), emptyList(), now)
+        assertEquals(1, first.tasks.size)
+        assertFalse(first.tasks.single().alarmEnabled)
+
+        val secondLines = listOf(OcrLine("1小时59分57秒", 100, 100, 250, 140))
+        val second = engine.process(
+            secondLines, 1_000, 2_000, 1, World.HOME,
+            first.tasks, first.boosts, now + 3_000L
+        )
+        assertTrue(second.tasks.single().alarmEnabled)
+        assertEquals(now + 7_200_000L, second.tasks.single().finishAt)
+    }
+
+    @Test
+    fun detectsResearchPotionAndUpdatesResearchTimer() {
+        val first = engine.process(
+            listOf(
+                OcrLine("研究药水 24倍", 10, 10, 300, 45),
+                OcrLine("59分 59秒", 20, 55, 220, 90),
+                OcrLine("实验室", 100, 300, 260, 340),
+                OcrLine("2小时", 100, 400, 250, 440)
+            ),
+            1_000, 2_000, 1, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(1, first.boosts.size)
+        assertEquals(24, first.boosts.single().factor)
+        assertEquals(TaskKind.RESEARCH, first.tasks.single().kind)
+        assertEquals(now + 300_000L, first.tasks.single().finishAt)
+
+        val second = engine.process(
+            listOf(
+                OcrLine("研究药水 24倍", 10, 10, 300, 45),
+                OcrLine("59分 54秒", 20, 55, 220, 90),
+                OcrLine("实验室", 100, 300, 260, 340),
+                OcrLine("1小时58分钟", 100, 400, 250, 440)
+            ),
+            1_000, 2_000, 1, World.HOME, first.tasks, first.boosts, now + 5_000L
+        )
+        assertTrue(second.tasks.single().alarmEnabled)
+        assertEquals(now + 300_000L, second.tasks.single().finishAt)
+    }
+
+    @Test
+    fun detectsTwentyFourTimesBuilderPotion() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑工人药水 24倍", 10, 10, 300, 45),
+                OcrLine("59分 59秒", 20, 55, 220, 90),
+                OcrLine("20小时", 100, 400, 250, 440)
+            ),
+            1_000, 2_000, 1, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(24, result.boosts.single().factor)
+        assertEquals(TaskKind.BUILDING, result.tasks.single().kind)
+        assertEquals(now + 3_000_000L, result.tasks.single().finishAt)
+    }
+
+    @Test
+    fun itemDescriptionAloneDoesNotActivateBoostOrCreateAlarm() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑工人药水 10倍", 10, 10, 300, 45),
+                OcrLine("1小时", 20, 55, 220, 90)
+            ),
+            1_000, 2_000, 1, World.HOME, emptyList(), emptyList(), now
+        )
+        assertTrue(result.boosts.isEmpty())
+        assertTrue(result.tasks.isEmpty())
+    }
+
+    @Test
+    fun identicalTimersRemainSeparatedByAccount() {
+        val initialLines = listOf(OcrLine("2小时", 100, 100, 250, 140))
+        val accountA = engine.process(
+            initialLines, 1_000, 2_000, 1, World.HOME,
+            emptyList(), emptyList(), now, accountId = "account-a"
+        )
+        val accountB = engine.process(
+            initialLines, 1_000, 2_000, 1, World.HOME,
+            accountA.tasks, accountA.boosts, now, accountId = "account-b"
+        )
+        assertEquals(2, accountB.tasks.size)
+        assertEquals(1, accountB.tasks.count { it.accountId == "account-a" })
+        assertEquals(1, accountB.tasks.count { it.accountId == "account-b" })
+
+        val updatedA = engine.process(
+            listOf(OcrLine("1小时59分57秒", 100, 100, 250, 140)),
+            1_000, 2_000, 1, World.HOME,
+            accountB.tasks, accountB.boosts, now + 3_000L, accountId = "account-a"
+        )
+        assertTrue(updatedA.tasks.single { it.accountId == "account-a" }.alarmEnabled)
+        assertFalse(updatedA.tasks.single { it.accountId == "account-b" }.alarmEnabled)
+    }
+
+    @Test
+    fun separatesBuilderBaseWorld() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑大师基地", 10, 10, 300, 45),
+                OcrLine("星空实验室", 100, 300, 300, 340),
+                OcrLine("30分钟", 100, 400, 250, 440)
+            ),
+            1_000, 2_000, 0, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(World.BUILDER, result.tasks.single().world)
+        assertEquals(TaskKind.RESEARCH, result.tasks.single().kind)
+    }
+
+    @Test
+    fun activeBuildingPanelExcludesSuggestionsAndOwnAppText() {
+        val lines = listOf(
+            OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+            OcrLine("暗黑重油钻井", 1_980, 120, 2_220, 175),
+            OcrLine("7小时51分钟", 2_500, 130, 2_700, 175),
+            OcrLine("暗黑训练营", 1_980, 210, 2_220, 265),
+            OcrLine("9小时56分钟", 2_500, 220, 2_700, 265),
+            OcrLine("储金罐", 1_980, 300, 2_100, 355),
+            OcrLine("10小时3分钟", 2_500, 310, 2_700, 355),
+            OcrLine("暗黑重油罐", 1_980, 390, 2_220, 445),
+            OcrLine("15小时1分钟", 2_500, 400, 2_700, 445),
+            OcrLine("9小时56分钟", 1_050, 390, 1_250, 435),
+            OcrLine("建议升级", 2_260, 550, 2_400, 610),
+            OcrLine("野蛮人之王", 2_080, 630, 2_300, 685),
+            OcrLine("8小时", 2_550, 640, 2_680, 685),
+            OcrLine("7小时20分钟", 2_500, 790, 2_700, 835),
+            OcrLine("Game plays you", 1_300, 270, 1_550, 310),
+            OcrLine("建筑大师基地", 1_300, 320, 1_500, 360),
+            OcrLine("剩余3天0小时", 1_300, 370, 1_550, 410),
+            OcrLine("闹钟 11-30 17:46:35 · OCR", 1_300, 420, 1_650, 460)
+        )
+        val result = engine.process(lines, 2_832, 1_280, 0, World.BUILDER, emptyList(), emptyList(), now)
+        assertEquals(4, result.tasks.size)
+        assertEquals(World.HOME, result.world)
+        assertEquals(
+            setOf("暗黑重油钻井", "暗黑训练营", "储金罐", "暗黑重油罐"),
+            result.tasks.mapTo(mutableSetOf()) { it.name }
+        )
+        assertTrue(result.tasks.none { it.alarmEnabled })
+    }
+
+    @Test
+    fun rightPanelIsIgnoredWhenActiveSectionCannotBeConfirmed() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("箭塔 x 2", 2_080, 150, 2_300, 205),
+                OcrLine("3小时31分钟", 2_500, 160, 2_700, 205),
+                OcrLine("80 000", 2_500, 220, 2_650, 265),
+                OcrLine("迫击炮 x 2", 2_080, 300, 2_300, 355),
+                OcrLine("1小时57分钟", 2_500, 310, 2_700, 355)
+            ),
+            2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now
+        )
+        assertTrue(result.tasks.isEmpty())
+    }
+
+    @Test
+    fun ownAppTextCannotCreateTimersOrSwitchWorld() {
+        val result = engine.process(
+            listOf(
+                OcrLine("Game plays you", 100, 10, 400, 50),
+                OcrLine("建筑大师基地", 100, 60, 300, 100),
+                OcrLine("建筑升级 · 待复核", 100, 110, 400, 150),
+                OcrLine("剩余3天0小时", 100, 160, 350, 200),
+                OcrLine("当前没有记录到加速状态", 100, 210, 500, 250)
+            ),
+            1_000, 2_000, 0, World.HOME, emptyList(), emptyList(), now
+        )
+        assertTrue(result.tasks.isEmpty())
+        assertEquals(World.HOME, result.world)
+    }
+
+    @Test
+    fun researchOptionsWithoutActiveEvidenceAreIgnored() {
+        val result = engine.process(
+            listOf(
+                OcrLine("实验室", 1_980, 20, 2_100, 70),
+                OcrLine("弓箭手", 1_980, 120, 2_150, 170),
+                OcrLine("12小时", 2_500, 125, 2_650, 170),
+                OcrLine("野蛮人", 1_980, 220, 2_150, 270),
+                OcrLine("1天", 2_500, 225, 2_650, 270)
+            ),
+            2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now
+        )
+        assertTrue(result.tasks.isEmpty())
+    }
+
+    @Test
+    fun activeResearchWithEvidenceIsAccepted() {
+        val result = engine.process(
+            listOf(
+                OcrLine("实验室 · 正在研究", 1_980, 120, 2_250, 170),
+                OcrLine("剩余时间 2小时", 2_500, 125, 2_700, 170)
+            ),
+            2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(1, result.tasks.size)
+        assertEquals(TaskKind.RESEARCH, result.tasks.single().kind)
+        assertEquals(7_200L, result.tasks.single().rawRemainingSeconds)
+    }
+
+    @Test
+    fun abnormalCandidateCountRejectsWholeFrame() {
+        val lines = (1..11).map { index ->
+            OcrLine("${index}小时", 100, index * 100, 300, index * 100 + 40)
+        }
+        val result = engine.process(lines, 1_000, 2_000, 1, World.HOME, emptyList(), emptyList(), now)
+        assertTrue(result.tasks.isEmpty())
+    }
+
+    @Test
+    fun stalePendingOcrTaskIsRemovedWhenItDisappears() {
+        val first = engine.process(
+            listOf(OcrLine("2小时", 100, 100, 250, 140)),
+            1_000, 2_000, 1, World.HOME, emptyList(), emptyList(), now
+        )
+        val second = engine.process(
+            emptyList(), 1_000, 2_000, 1, World.HOME, first.tasks, first.boosts, now + 90_001L
+        )
+        assertTrue(second.tasks.isEmpty())
+    }
+}

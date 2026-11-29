@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Game plays you</string>
+    <string name="channel_detection">实时检测状态</string>
+    <string name="channel_alarms">升级完成闹钟</string>
+</resources>
