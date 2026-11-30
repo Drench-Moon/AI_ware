@@ -655,6 +655,83 @@ class DetectionEngineTest {
     }
 
     @Test
+    fun confirmedTaskIsNotOverwrittenBySingleBadFrame() {
+        val confirmed = UpgradeTask(
+            id = "wizard", world = World.HOME, kind = TaskKind.BUILDING, name = "法师塔",
+            rawRemainingSeconds = 27_960, observedAt = now, finishAt = now + 27_960_000,
+            slot = "11:1", confirmedReadings = 3, alarmEnabled = true
+        )
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("法师塔", 1_980, 120, 2_150, 175),
+                OcrLine("5小时45分钟", 2_500, 130, 2_700, 175),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 1, World.HOME, listOf(confirmed), emptyList(), now
+        )
+        assertEquals(1, result.tasks.size)
+        assertEquals(27_960L, result.tasks.single().rawRemainingSeconds)
+        assertEquals(3, result.tasks.single().confirmedReadings)
+        assertTrue(result.diagnostics.contains("冲突"))
+    }
+
+    @Test
+    fun normalCountdownDecreaseStillUpdatesConfirmedTask() {
+        val confirmed = UpgradeTask(
+            id = "tower", world = World.HOME, kind = TaskKind.BUILDING, name = "箭塔",
+            rawRemainingSeconds = 7_205, observedAt = now - 5_000, finishAt = now + 7_200_000,
+            slot = "11:1", confirmedReadings = 2, alarmEnabled = true
+        )
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("箭塔", 1_980, 120, 2_100, 175),
+                OcrLine("2小时", 2_500, 130, 2_700, 175),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 1, World.HOME, listOf(confirmed), emptyList(), now
+        )
+        assertEquals(7_200L, result.tasks.single().rawRemainingSeconds)
+        assertEquals(3, result.tasks.single().confirmedReadings)
+    }
+
+    @Test
+    fun wrongNameWithConflictingTimeCannotDuplicateConfirmedTasks() {
+        val old = listOf(
+            confirmedTask("gold-fast", "金矿", 139),
+            confirmedTask("air", "防空火箭", 10_860),
+            confirmedTask("gold-slow", "金矿", 20_700),
+            confirmedTask("wizard", "法师塔", 27_960)
+        )
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("金矿", 1_980, 120, 2_100, 165),
+                OcrLine("2分钟19秒", 2_500, 120, 2_700, 165),
+                OcrLine("防空火箭", 1_980, 220, 2_180, 265),
+                OcrLine("3小时1分钟", 2_500, 220, 2_700, 265),
+                OcrLine("法师塔", 1_980, 320, 2_150, 365),
+                OcrLine("5小时45分钟", 2_500, 320, 2_700, 365),
+                OcrLine("法师塔", 1_980, 420, 2_150, 465),
+                OcrLine("7小时46分钟", 2_500, 420, 2_700, 465),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 1, World.HOME, old, emptyList(), now
+        )
+        assertEquals(4, result.tasks.size)
+        assertEquals(1, result.tasks.count { it.name == "法师塔" })
+        assertEquals(27_960L, result.tasks.single { it.name == "法师塔" }.rawRemainingSeconds)
+        assertTrue(result.tasks.any { it.name == "金矿" && it.rawRemainingSeconds == 20_700L })
+    }
+
+    private fun confirmedTask(id: String, name: String, seconds: Long) = UpgradeTask(
+        id = id, world = World.HOME, kind = TaskKind.BUILDING, name = name,
+        rawRemainingSeconds = seconds, observedAt = now, finishAt = now + seconds * 1_000,
+        slot = "old-$id", confirmedReadings = 3, alarmEnabled = true
+    )
+
+    @Test
     fun completedTaskNeedsTwoConfirmedGameAbsencesBeforeRemoval() {
         val completed = UpgradeTask(
             world = World.HOME,

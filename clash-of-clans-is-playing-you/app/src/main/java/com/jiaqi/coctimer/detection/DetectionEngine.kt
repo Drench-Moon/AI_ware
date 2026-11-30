@@ -204,10 +204,22 @@ class DetectionEngine {
 
         val available = oldTasks.toMutableList()
         val updated = mutableListOf<UpgradeTask>()
+        var ignoredUnstableTimers = 0
         candidates.forEach { candidate ->
             val match = findMatch(available, candidate, boosts, now, accountId)
-            if (match != null) available.remove(match)
             val activeBoost = BoostCalculator.activeBoost(boosts, candidate.world, candidate.kind, now, accountId)
+            val predictedRaw = match?.let { predictRaw(it, now, boosts) }
+            val consistent = predictedRaw != null &&
+                abs(candidate.rawSeconds - predictedRaw) <= max(120L, predictedRaw / 288L)
+            // 已确认项目不能被下一帧的偶发误识别覆盖；真实加速状态另行按加速模型校正。
+            // 未确认项目仍允许后续读数修正，确认后如确需变更可手动校正或删除。
+            if (match != null && match.confirmedReadings >= 2 && predictedRaw != null &&
+                !consistent && activeBoost == null
+            ) {
+                ignoredUnstableTimers++
+                return@forEach
+            }
+            if (match != null) available.remove(match)
             var semantics = if (activeBoost == null) TimerSemantics.UNKNOWN else match?.semantics ?: TimerSemantics.UNKNOWN
             var rateFactor = activeBoost?.factor ?: 1
             if (match != null && activeBoost != null && match.rateFactor == activeBoost.factor) {
@@ -224,9 +236,6 @@ class DetectionEngine {
             }
             if (activeBoost == null) rateFactor = 1
 
-            val predictedRaw = match?.let { predictRaw(it, now, boosts) }
-            val consistent = predictedRaw != null &&
-                abs(candidate.rawSeconds - predictedRaw) <= max(90L, (predictedRaw * 0.20).roundToInt().toLong())
             val confirmed = when {
                 match == null -> 1
                 consistent || activeBoost != null -> (match.confirmedReadings + 1).coerceAtMost(99)
@@ -284,6 +293,7 @@ class DetectionEngine {
             if (ignoredPanelTimers > 0) append("已排除 $ignoredPanelTimers 个升级价格或列表耗时。")
             if (ignoredNoNameTimers > 0) append("已排除 $ignoredNoNameTimers 个无法确认名称的倒计时。")
             if (ignoredResearchTimers > 0) append("已排除 $ignoredResearchTimers 个无进行中证据的研究倒计时。")
+            if (ignoredUnstableTimers > 0) append("已忽略 $ignoredUnstableTimers 个与已确认项目冲突的单帧读数。")
             if (rejectedOverflow) append("候选数量异常，本帧不创建项目。")
         }
         val panelHint = if (panelOpen) "" else "请打开“建筑和英雄”或“军队升级”面板以识别。"
@@ -410,13 +420,16 @@ class DetectionEngine {
 
     private fun findName(lines: List<OcrLine>, index: Int): String? {
         val anchor = lines[index]
-        // 面板每行都是“左侧名称 + 右侧时间”，名称必须与时间在同一行；
-        // 行带按本行高度收紧，避免上一行/下一行的名称（如法师塔）配到本行时间（如防空火箭）。
-        val band = max(22, anchor.bottom - anchor.top)
+        val anchorHeight = (anchor.bottom - anchor.top).coerceAtLeast(1)
+        // 名称与时间必须有明显垂直重叠；仅 centerY 接近不够，长 OCR 框可能跨到相邻行。
         return lines.withIndex()
             .filter { (otherIndex, line) ->
-                otherIndex != index &&
-                    abs(line.centerY - anchor.centerY) <= band &&
+                if (otherIndex == index) return@filter false
+                val lineHeight = (line.bottom - line.top).coerceAtLeast(1)
+                val overlap = min(anchor.bottom, line.bottom) - max(anchor.top, line.top)
+                val sameRow = overlap * 2 >= min(anchorHeight, lineHeight) &&
+                    abs(line.centerY - anchor.centerY) * 2 <= min(anchorHeight, lineHeight)
+                sameRow &&
                     line.right <= anchor.left + 8 &&
                     anchor.left - line.right in -8..520 &&
                     isValidName(line)
