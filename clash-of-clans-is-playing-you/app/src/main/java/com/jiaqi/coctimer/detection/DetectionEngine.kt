@@ -229,8 +229,10 @@ class DetectionEngine {
             val match = findMatch(available, candidate, boosts, now, accountId)
             val activeBoost = BoostCalculator.activeBoost(boosts, candidate.world, candidate.kind, now, accountId)
             val predictedRaw = match?.let { predictRaw(it, now, boosts) }
+            val missingHighUnits = predictedRaw != null && hasMissingHighUnits(candidate.rawSeconds, predictedRaw)
+            val readingSeconds = if (missingHighUnits) predictedRaw!! else candidate.rawSeconds
             val consistent = predictedRaw != null &&
-                abs(candidate.rawSeconds - predictedRaw) <= max(120L, predictedRaw / 288L)
+                (missingHighUnits || abs(candidate.rawSeconds - predictedRaw) <= max(120L, predictedRaw / 288L))
             var acceptedCorrection = false
             // 已确认项目不被单帧异常覆盖；但异常读数连续两帧一致时必须允许纠正，
             // 否则初次确认的错误时间会永久锁住（例如真实 13 分钟一直被留成 2 分钟）。
@@ -264,7 +266,7 @@ class DetectionEngine {
                 val inferred = BoostCalculator.inferSemantics(
                     match.rawRemainingSeconds,
                     match.observedAt,
-                    candidate.rawSeconds,
+                    readingSeconds,
                     now,
                     activeBoost.factor
                 )
@@ -302,14 +304,14 @@ class DetectionEngine {
                 consistent || acceptedCorrection || activeBoost != null -> (match.confirmedReadings + 1).coerceAtMost(99)
                 else -> 1
             }
-            val finishAt = BoostCalculator.estimateFinishAt(now, candidate.rawSeconds, activeBoost, semantics)
+            val finishAt = BoostCalculator.estimateFinishAt(now, readingSeconds, activeBoost, semantics)
             updated.removeAll { it.id == match?.id }
             updated += UpgradeTask(
                 id = match?.id ?: java.util.UUID.randomUUID().toString(),
                 world = candidate.world,
                 kind = candidate.kind,
                 name = displayName,
-                rawRemainingSeconds = candidate.rawSeconds,
+                rawRemainingSeconds = readingSeconds,
                 observedAt = now,
                 finishAt = finishAt,
                 source = if (match?.source?.contains("手动") == true) "手动校正 + OCR" else "OCR",
@@ -468,6 +470,14 @@ class DetectionEngine {
             ?.takeIf { abs(predictRaw(it, now, boosts) - candidate.rawSeconds) <= max(120L, candidate.rawSeconds / 5) }
     }
 
+    private fun hasMissingHighUnits(raw: Long, predicted: Long): Boolean {
+        if (raw >= predicted) return false
+        val secondsOnly = raw < 60L && predicted >= 60L && abs(raw - predicted % 60L) <= 8L
+        val minutesOnly = raw < 3_600L && predicted >= 3_600L && abs(raw - predicted % 3_600L) <= 120L
+        val hoursOnly = raw < 86_400L && predicted >= 86_400L && abs(raw - predicted % 86_400L) <= 180L
+        return secondsOnly || minutesOnly || hoursOnly
+    }
+
     private fun predictRaw(task: UpgradeTask, now: Long, boosts: List<Boost>): Long {
         val elapsed = ((now - task.observedAt).coerceAtLeast(0L)) / 1_000L
         if (task.rateFactor <= 1 || task.semantics == TimerSemantics.WALL_REMAINING) {
@@ -551,7 +561,7 @@ class DetectionEngine {
             other !== line &&
                 other.left > line.left &&
                 abs(other.centerY - line.centerY) <= band &&
-                other.left - line.right in -6..200 &&
+                other.left - line.right in -6..280 &&
                 isTimeFragment(other.text)
         }
     }
@@ -563,13 +573,46 @@ class DetectionEngine {
             .filter { (otherIndex, line) ->
                 otherIndex != index &&
                     abs(line.centerY - anchor.centerY) <= band &&
-                    anchor.left - line.right in -14..200 &&
+                    anchor.left - line.right in -14..280 &&
                     line.left < anchor.left &&
-                    isTimeFragment(line.text)
+                    (isTimeFragment(line.text) || bareTimePrefix(line.text) != null)
             }
             .sortedBy { it.value.left }
             .map { it.value.text.trim() }
-        return fixLeadingDayDigit(fixLeadingHourDigit((parts + anchor.text.trim()).joinToString("")))
+        var combined = ""
+        val hasParsedTimePart = parts.any { TimeParser.parseSeconds(it) != null }
+        parts.forEach { part ->
+            val bare = bareTimePrefix(part)
+            if (bare != null && combined.isEmpty() && !hasParsedTimePart) {
+                val missingUnit = missingSuperiorUnit(anchor.text)
+                if (missingUnit != null) combined += bare + missingUnit
+            } else if (isTimeFragment(part)) {
+                combined += part
+            }
+        }
+        combined += anchor.text.trim()
+        val fixed = fixLeadingDayDigit(fixLeadingHourDigit(combined))
+        if (TimeParser.parseSeconds(fixed) != null) return fixed
+        val timeOnly = parts.filter { isTimeFragment(it) } + anchor.text.trim()
+        return fixLeadingDayDigit(fixLeadingHourDigit(timeOnly.joinToString("")))
+    }
+
+    /** 面板时间中孤立的前缀：10 + 56分钟、1 + 15小时、44 + 42秒。 */
+    private fun bareTimePrefix(text: String): String? {
+        val value = text.trim().replace(Regex("^[lI|丨](?=\\s*$)"), "1")
+        return value.takeIf { Regex("\\d{1,2}").matches(it) }
+    }
+
+    private fun missingSuperiorUnit(text: String): String? {
+        val units = Regex("天|日|小时|小時|時|时|h|分钟|分鐘|分|m|秒钟|秒鐘|秒|s", RegexOption.IGNORE_CASE)
+            .findAll(compact(text)).map { it.value.lowercase() }.toList()
+        if (units.size != 1) return null
+        return when (units.single()) {
+            "小时", "小時", "時", "时", "h" -> "天"
+            "分钟", "分鐘", "分", "m" -> "小时"
+            "秒钟", "秒鐘", "秒", "s" -> "分钟"
+            else -> null
+        }
     }
 
     private fun isTimeFragment(text: String): Boolean {

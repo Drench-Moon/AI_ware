@@ -58,6 +58,7 @@ class ScreenCaptureService : Service() {
     private var sourceDisplayWidth = 0
     private var sourceDisplayHeight = 0
     private var processing = false
+    @Volatile private var refiningPanel = false
     private var stopping = false
     private var lastWorld = World.HOME
 
@@ -159,7 +160,7 @@ class ScreenCaptureService : Service() {
         if (appWindowCapture) {
             store.diagnostics = "小窗检测中：正在忽略计时助手窗口区域，已有闹钟继续。"
         }
-        if (processing) return
+        if (processing || refiningPanel) return
         try {
             ensureDisplay()
             val reader = imageReader ?: return
@@ -169,7 +170,7 @@ class ScreenCaptureService : Service() {
             processing = true
             val input = InputImage.fromBitmap(bitmap, 0)
             recognizer.process(input)
-                .addOnSuccessListener { text -> onTextRecognized(text, bitmap.width, bitmap.height) }
+                .addOnSuccessListener { text -> onTextRecognized(text, bitmap) }
                 .addOnFailureListener { error ->
                     store.diagnostics = "OCR 识别失败：${error.message ?: error.javaClass.simpleName}"
                 }
@@ -183,7 +184,9 @@ class ScreenCaptureService : Service() {
         }
     }
 
-    private fun onTextRecognized(text: Text, width: Int, height: Int) {
+    private fun onTextRecognized(text: Text, bitmap: Bitmap) {
+        val width = bitmap.width
+        val height = bitmap.height
         val lines = text.textBlocks.flatMap { block ->
             block.lines.mapNotNull { line ->
                 val box = line.boundingBox ?: return@mapNotNull null
@@ -191,6 +194,16 @@ class ScreenCaptureService : Service() {
             }
         }
         val visibleLines = filterOwnWindow(lines, width, height)
+        processDetectedLines(visibleLines, width, height)
+        maybeRefinePanel(bitmap, visibleLines)
+    }
+
+    private fun processDetectedLines(
+        visibleLines: List<OcrLine>,
+        width: Int,
+        height: Int,
+        refined: Boolean = false
+    ) {
         val now = System.currentTimeMillis()
         val previousTasks = store.tasks()
         val result = engine.process(
@@ -207,7 +220,8 @@ class ScreenCaptureService : Service() {
         lastWorld = result.world
         store.saveDetection(result.tasks, result.boosts)
         val windowSuffix = if (appWindowVisible && appWindowInMultiWindow) " · 已排除小窗遮挡区域" else ""
-        store.diagnostics = "账号「${store.activeAccount().name}」 · ${result.diagnostics}$windowSuffix"
+        val refinedSuffix = if (refined) " · 面板放大校正" else ""
+        store.diagnostics = "账号「${store.activeAccount().name}」 · ${result.diagnostics}$windowSuffix$refinedSuffix"
         store.prune(now)
         val remainingTasks = store.tasks().associateBy { it.id }
         previousTasks.forEach { previous ->
@@ -219,6 +233,82 @@ class ScreenCaptureService : Service() {
             }
         }
         AlarmScheduler.rescheduleAll(this)
+    }
+
+    private fun maybeRefinePanel(source: Bitmap, lines: List<OcrLine>) {
+        val width = source.width
+        val height = source.height
+        val title = lines.firstOrNull { line ->
+            val text = line.text.replace(Regex("\\s+"), "")
+            (text.contains("建筑") && text.contains("英雄")) || text.contains("军队升")
+        } ?: return
+        val cutoff = lines.filter { line ->
+            line.centerY > title.centerY && containsAny(
+                line.text,
+                listOf("建议升", "其他升", "推荐升", "临时工人", "排队建造")
+            )
+        }.minByOrNull { it.top }
+        val activeBottom = cutoff?.top ?: (height * 45 / 100)
+        val unitPattern = Regex("天|日|小时|小時|時|时|h|分钟|分鐘|分|m|秒钟|秒鐘|秒|s", RegexOption.IGNORE_CASE)
+        val suspicious = lines.any { line ->
+            if (line.centerX < title.centerX || line.centerY >= activeBottom) return@any false
+            val seconds = TimeParser.parseSeconds(line.text) ?: return@any false
+            seconds > 0 && unitPattern.findAll(line.text).count() == 1
+        }
+        if (!suspicious) return
+
+        val left = (title.centerX - width * 22 / 100).coerceIn(0, width - 2)
+        val top = 0
+        val right = width
+        val bottom = activeBottom.coerceIn(top + 2, height)
+        try {
+            val crop = Bitmap.createBitmap(source, left, top, right - left, bottom - top)
+            val scaled = Bitmap.createScaledBitmap(crop, crop.width * 2, crop.height * 2, true)
+            refiningPanel = true
+            recognizer.process(InputImage.fromBitmap(scaled, 0))
+                .addOnSuccessListener { refinedText ->
+                    val refinedLines = refinedText.textBlocks.flatMap { block ->
+                        block.lines.mapNotNull { line ->
+                            val box = line.boundingBox ?: return@mapNotNull null
+                            OcrLine(
+                                line.text,
+                                left + box.left / 2,
+                                top + box.top / 2,
+                                left + box.right / 2,
+                                top + box.bottom / 2
+                            )
+                        }
+                    }
+                    val fullRegion = lines.filter { it.centerX >= left && it.centerY < bottom }
+                    val fullTimes = fullRegion.count { TimeParser.parseSeconds(it.text) != null }
+                    val refinedTimes = refinedLines.count { TimeParser.parseSeconds(it.text) != null }
+                    val fullHighUnits = fullRegion.count { hasHourOrDay(it.text) }
+                    val refinedHighUnits = refinedLines.count { hasHourOrDay(it.text) }
+                    val improved = refinedTimes > 0 && refinedTimes >= fullTimes &&
+                        (refinedTimes > fullTimes || refinedHighUnits > fullHighUnits)
+                    if (improved) {
+                        val merged = lines.filterNot { it.centerX >= left && it.centerY < bottom } + refinedLines
+                        processDetectedLines(merged, width, height, refined = true)
+                    }
+                }
+                .addOnCompleteListener {
+                    scaled.recycle()
+                    crop.recycle()
+                    refiningPanel = false
+                }
+        } catch (_: Exception) {
+            refiningPanel = false
+        }
+    }
+
+    private fun hasHourOrDay(text: String): Boolean {
+        val value = text.lowercase().replace(Regex("\\s+"), "")
+        return containsAny(value, listOf("天", "日", "小时", "小時", "時", "时", "h"))
+    }
+
+    private fun containsAny(text: String, keywords: List<String>): Boolean {
+        val value = text.lowercase().replace(Regex("\\s+"), "")
+        return keywords.any { value.contains(it) }
     }
 
     private fun filterOwnWindow(lines: List<OcrLine>, width: Int, height: Int): List<OcrLine> {

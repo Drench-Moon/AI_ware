@@ -655,6 +655,54 @@ class DetectionEngineTest {
     }
 
     @Test
+    fun bareHourPrefixIsRestoredForStorageTimer() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("储金罐", 1_980, 120, 2_150, 170),
+                OcrLine("10", 2_500, 130, 2_540, 175),
+                OcrLine("56分钟", 2_560, 130, 2_700, 175),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(1, result.tasks.size)
+        assertEquals("储金罐", result.tasks.single().name)
+        assertEquals(39_360L, result.tasks.single().rawRemainingSeconds)
+    }
+
+    @Test
+    fun bareDayPrefixIsRestoredBeforeHourFragment() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("训练营", 1_980, 120, 2_150, 170),
+                OcrLine("1", 2_500, 130, 2_540, 175),
+                OcrLine("15小时", 2_560, 130, 2_700, 175),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(140_400L, result.tasks.single().rawRemainingSeconds)
+    }
+
+    @Test
+    fun minuteOnlyReadingDoesNotEraseConfirmedHours() {
+        val old = confirmedTask("storage", "储金罐", 39_360)
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("储金罐", 1_980, 120, 2_150, 170),
+                OcrLine("56分钟", 2_560, 130, 2_700, 175),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 1, World.HOME, listOf(old), emptyList(), now
+        )
+        assertEquals(39_360L, result.tasks.single().rawRemainingSeconds)
+        assertEquals(null, result.tasks.single().pendingRawSeconds)
+    }
+
+    @Test
     fun militaryPanelResearchGetsAlarmAfterTwoConsistentReadings() {
         val lines = listOf(
             OcrLine("军队升级", 2_250, 20, 2_510, 70),
