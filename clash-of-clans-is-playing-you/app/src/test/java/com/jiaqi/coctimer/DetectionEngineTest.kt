@@ -606,6 +606,55 @@ class DetectionEngineTest {
     }
 
     @Test
+    fun splitHourAndMinuteFragmentsMergeIntoFullTimer() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑和英雄", 820, 12, 950, 40),
+                OcrLine("金矿", 725, 58, 775, 82),
+                OcrLine("1小时", 870, 56, 906, 84),
+                OcrLine("16分钟", 958, 60, 998, 84),
+                OcrLine("金矿", 725, 100, 775, 124),
+                OcrLine("1小时", 870, 100, 906, 124),
+                OcrLine("23分钟", 958, 100, 998, 124),
+                OcrLine("防空火箭", 725, 142, 820, 166),
+                OcrLine("4小时", 870, 142, 910, 166),
+                OcrLine("22分钟", 958, 142, 998, 166),
+                OcrLine("法师塔", 725, 184, 790, 208),
+                OcrLine("9小时", 870, 184, 906, 208),
+                OcrLine("7分钟", 958, 184, 998, 208),
+                OcrLine("建议升级", 860, 250, 950, 275),
+                OcrLine("野蛮人之王", 730, 300, 830, 324),
+                OcrLine("8小时", 930, 300, 995, 324)
+            ),
+            1_024, 460, 0, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(4, result.tasks.size)
+        val pairs = result.tasks.map { it.name to it.rawRemainingSeconds }
+        assertTrue(pairs.containsAll(listOf("金矿" to 4_560L, "金矿" to 4_980L, "防空火箭" to 15_720L, "法师塔" to 32_820L)))
+    }
+
+    @Test
+    fun timerRowWithoutItsOwnNameIsNotLabeledByAdjacentRow() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑和英雄", 820, 12, 950, 40),
+                OcrLine("金矿", 725, 58, 775, 82),
+                OcrLine("1小时16分钟", 905, 58, 995, 82),
+                OcrLine("4小时22分钟", 905, 100, 995, 124),
+                OcrLine("法师塔", 725, 142, 790, 166),
+                OcrLine("9小时7分钟", 905, 142, 995, 166),
+                OcrLine("建议升级", 860, 250, 950, 275)
+            ),
+            1_024, 460, 0, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(2, result.tasks.size)
+        val pairs = result.tasks.map { it.name to it.rawRemainingSeconds }
+        assertTrue(pairs.contains("金矿" to 4_560L))
+        assertTrue(pairs.contains("法师塔" to 32_820L))
+        assertFalse(pairs.any { it.first == "法师塔" && it.second == 15_720L })
+    }
+
+    @Test
     fun completedTaskNeedsTwoConfirmedGameAbsencesBeforeRemoval() {
         val completed = UpgradeTask(
             world = World.HOME,

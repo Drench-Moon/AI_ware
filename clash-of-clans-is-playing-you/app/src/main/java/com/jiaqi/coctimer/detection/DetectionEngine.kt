@@ -410,11 +410,13 @@ class DetectionEngine {
 
     private fun findName(lines: List<OcrLine>, index: Int): String? {
         val anchor = lines[index]
-        // 面板每行都是“左侧名称 + 右侧时间”，名称必须与时间在同一行，避免把上一行的名称配到本行时间。
+        // 面板每行都是“左侧名称 + 右侧时间”，名称必须与时间在同一行；
+        // 行带按本行高度收紧，避免上一行/下一行的名称（如法师塔）配到本行时间（如防空火箭）。
+        val band = max(22, anchor.bottom - anchor.top)
         return lines.withIndex()
             .filter { (otherIndex, line) ->
                 otherIndex != index &&
-                    abs(line.centerY - anchor.centerY) <= max(40, anchor.bottom - anchor.top) &&
+                    abs(line.centerY - anchor.centerY) <= band &&
                     line.right <= anchor.left + 8 &&
                     anchor.left - line.right in -8..520 &&
                     isValidName(line)
@@ -454,38 +456,50 @@ class DetectionEngine {
         return value.isNotEmpty() && value.all { it.isDigit() }
     }
 
-    /** 同一行的时间可能被 OCR 拆成“1天”和“15小时”两段，左侧短片段并入右侧时间行。 */
+    /** 同一行的时间常被 OCR 拆成“9小时”和“7分钟”两段；右侧还有可解析时间时，本片段并入右侧，不单独建项。 */
     private fun isTimeRowFragment(lines: List<OcrLine>, index: Int): Boolean {
         val line = lines[index]
-        if (line.text.trim().length > 6) return false
+        if (!isTimeFragment(line.text)) return false
+        val band = max(28, line.bottom - line.top + 8)
         return lines.any { other ->
             other !== line &&
-                abs(other.centerY - line.centerY) <= 14 &&
-                other.left - line.right in 0..90 &&
                 other.left > line.left &&
-                TimeParser.parseSeconds(other.text) != null
+                abs(other.centerY - line.centerY) <= band &&
+                other.left - line.right in -6..200 &&
+                isTimeFragment(other.text)
         }
     }
 
     private fun mergedTimeText(lines: List<OcrLine>, index: Int): String {
         val anchor = lines[index]
+        val band = max(28, anchor.bottom - anchor.top + 8)
         val parts = lines.withIndex()
             .filter { (otherIndex, line) ->
                 otherIndex != index &&
-                    abs(line.centerY - anchor.centerY) <= 14 &&
-                    anchor.left - line.right in -4..90 &&
-                    line.text.trim().length <= 6 &&
-                    (TimeParser.parseSeconds(line.text) != null ||
-                        containsAny(line.text, listOf("天", "小时", "分钟")))
+                    abs(line.centerY - anchor.centerY) <= band &&
+                    anchor.left - line.right in -14..200 &&
+                    line.left < anchor.left &&
+                    isTimeFragment(line.text)
             }
             .sortedBy { it.value.left }
             .map { it.value.text.trim() }
-        return fixLeadingDayDigit((parts + anchor.text.trim()).joinToString(""))
+        return fixLeadingDayDigit(fixLeadingHourDigit((parts + anchor.text.trim()).joinToString("")))
+    }
+
+    private fun isTimeFragment(text: String): Boolean {
+        val value = text.trim()
+        if (value.length > 8) return false
+        return TimeParser.parseSeconds(value) != null ||
+            containsAny(value, listOf("天", "日", "小时", "分钟", "秒"))
     }
 
     /** OCR 常把“1天”的 1 识别成 l/I/丨，导致只解析出后面的小时。 */
     private fun fixLeadingDayDigit(text: String): String =
         text.replace(Regex("^[lI|丨]\\s*(?=天|日)"), "1")
+
+    /** OCR 常把“1小时”的 1 识别成 l/I/丨。 */
+    private fun fixLeadingHourDigit(text: String): String =
+        text.replace(Regex("^[lI|丨]\\s*(?=小时)"), "1")
 
     private fun isValidName(line: OcrLine): Boolean {
         val text = line.text.trim()
