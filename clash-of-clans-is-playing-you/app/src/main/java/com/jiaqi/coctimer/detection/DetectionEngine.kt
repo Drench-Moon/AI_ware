@@ -122,7 +122,9 @@ class DetectionEngine {
         var ignoredNoNameTimers = 0
         ordered.forEachIndexed { index, line ->
             if (index in usedDurationLines || isBoostText(line.text)) return@forEachIndexed
-            val raw = TimeParser.parseSeconds(line.text) ?: return@forEachIndexed
+            // “1天 15小时”常被 OCR 拆成两段，左侧短片段并入右侧时间行，避免丢掉“1天”。
+            if (isTimeRowFragment(ordered, index)) return@forEachIndexed
+            val raw = TimeParser.parseSeconds(mergedTimeText(ordered, index)) ?: return@forEachIndexed
             if (isBattleOrEventTimer(line.text)) {
                 ignoredBattleTimers++
                 return@forEachIndexed
@@ -141,7 +143,7 @@ class DetectionEngine {
             if (inRightPanel && !researchActiveRow) {
                 val aboveTitle = panelTitle == null || line.centerY > panelTitle.centerY
                 val aboveCutoff = panelCutoffY != null && line.centerY < panelCutoffY
-                if (!aboveTitle || !aboveCutoff || hasCostNearby(ordered, index, width)) {
+                if (!aboveTitle || !aboveCutoff) {
                     ignoredPanelTimers++
                     return@forEachIndexed
                 }
@@ -445,15 +447,38 @@ class DetectionEngine {
         return value.isNotEmpty() && value.all { it.isDigit() }
     }
 
-    /** 面板列表每项右侧是“升级费用 + 升级所需时间”，费用在时间左侧且同一行。 */
-    private fun hasCostNearby(lines: List<OcrLine>, index: Int, width: Int): Boolean {
-        val anchor = lines[index]
+    /** 同一行的时间可能被 OCR 拆成“1天”和“15小时”两段，左侧短片段并入右侧时间行。 */
+    private fun isTimeRowFragment(lines: List<OcrLine>, index: Int): Boolean {
+        val line = lines[index]
+        if (line.text.trim().length > 6) return false
         return lines.any { other ->
-            other !== anchor && other.centerX >= width * 62 / 100 && abs(other.centerY - anchor.centerY) <= 45 &&
-                other.right <= anchor.left + 24 &&
-                isPureNumber(other.text)
+            other !== line &&
+                abs(other.centerY - line.centerY) <= 14 &&
+                other.left - line.right in 0..90 &&
+                other.left > line.left &&
+                TimeParser.parseSeconds(other.text) != null
         }
     }
+
+    private fun mergedTimeText(lines: List<OcrLine>, index: Int): String {
+        val anchor = lines[index]
+        val parts = lines.withIndex()
+            .filter { (otherIndex, line) ->
+                otherIndex != index &&
+                    abs(line.centerY - anchor.centerY) <= 14 &&
+                    anchor.left - line.right in -4..90 &&
+                    line.text.trim().length <= 6 &&
+                    (TimeParser.parseSeconds(line.text) != null ||
+                        containsAny(line.text, listOf("天", "小时", "分钟")))
+            }
+            .sortedBy { it.value.left }
+            .map { it.value.text.trim() }
+        return fixLeadingDayDigit((parts + anchor.text.trim()).joinToString(""))
+    }
+
+    /** OCR 常把“1天”的 1 识别成 l/I/丨，导致只解析出后面的小时。 */
+    private fun fixLeadingDayDigit(text: String): String =
+        text.replace(Regex("^[lI|丨]\\s*(?=天|日)"), "1")
 
     private fun isValidName(line: OcrLine): Boolean {
         val text = line.text.trim()

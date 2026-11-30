@@ -510,6 +510,59 @@ class DetectionEngineTest {
     )
 
     @Test
+    fun landscapePanelWithLevelBadgesKeepsAllActiveRows() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑和英雄", 820, 12, 950, 40),
+                OcrLine("10", 690, 58, 715, 80),
+                OcrLine("储金罐", 725, 58, 790, 82),
+                OcrLine("9小时18分钟", 905, 58, 995, 82),
+                OcrLine("10", 690, 96, 715, 118),
+                OcrLine("兵营", 725, 96, 775, 120),
+                OcrLine("10小时16分钟", 890, 96, 995, 120),
+                OcrLine("15", 690, 134, 715, 156),
+                OcrLine("训练营", 725, 134, 790, 158),
+                OcrLine("1天", 880, 134, 910, 158),
+                OcrLine("15小时", 915, 134, 995, 158),
+                OcrLine("22", 690, 172, 715, 194),
+                OcrLine("大本营", 725, 172, 790, 196),
+                OcrLine("1天", 880, 172, 910, 196),
+                OcrLine("22小时", 915, 172, 995, 196),
+                OcrLine("临时工人未激活", 730, 215, 850, 240),
+                OcrLine("排队建造未激活", 860, 215, 995, 240),
+                OcrLine("建议升级", 860, 255, 950, 280),
+                OcrLine("野蛮人之王", 730, 300, 830, 324),
+                OcrLine("2小时", 930, 300, 995, 324),
+                OcrLine("5 000", 930, 330, 995, 354)
+            ),
+            1_024, 460, 0, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(
+            mapOf(
+                "储金罐" to 33_480L,
+                "兵营" to 36_960L,
+                "训练营" to 140_400L,
+                "大本营" to 165_600L
+            ),
+            result.tasks.associate { it.name to it.rawRemainingSeconds }
+        )
+    }
+
+    @Test
+    fun leadingDayDigitMisreadAsLetterIsRecovered() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑和英雄", 820, 12, 950, 40),
+                OcrLine("训练营", 725, 134, 790, 158),
+                OcrLine("l天22小时", 880, 134, 995, 158),
+                OcrLine("建议升级", 860, 255, 950, 280)
+            ),
+            1_024, 460, 0, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(165_600L, result.tasks.single().rawRemainingSeconds)
+    }
+
+    @Test
     fun completedTaskNeedsTwoConfirmedGameAbsencesBeforeRemoval() {
         val completed = UpgradeTask(
             world = World.HOME,
