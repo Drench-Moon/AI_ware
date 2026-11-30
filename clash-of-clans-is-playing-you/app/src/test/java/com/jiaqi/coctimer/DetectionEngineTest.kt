@@ -563,6 +563,49 @@ class DetectionEngineTest {
     }
 
     @Test
+    fun panelIsDetectedWhenTitleIsTruncated() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑和英", 820, 12, 950, 40),
+                OcrLine("金矿", 725, 58, 775, 82),
+                OcrLine("2小时9分钟", 905, 58, 995, 82),
+                OcrLine("防空火箭", 725, 134, 820, 158),
+                OcrLine("5小时15分钟", 890, 134, 995, 158),
+                OcrLine("建议升级", 860, 255, 950, 280),
+                OcrLine("野蛮人之王", 730, 300, 830, 324),
+                OcrLine("8小时", 930, 300, 995, 324)
+            ),
+            1_024, 460, 0, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(
+            mapOf("金矿" to 7_740L, "防空火箭" to 18_900L),
+            result.tasks.associate { it.name to it.rawRemainingSeconds }
+        )
+    }
+
+    @Test
+    fun closeButtonAloneConfirmsPanelAndKeepsOnlyTopProgressRows() {
+        val result = engine.process(
+            listOf(
+                OcrLine("X", 988, 14, 1_006, 38),
+                OcrLine("金矿", 725, 58, 775, 82),
+                OcrLine("2小时9分钟", 905, 58, 995, 82),
+                OcrLine("防空火箭", 725, 134, 820, 158),
+                OcrLine("5小时15分钟", 890, 134, 995, 158),
+                OcrLine("野蛮人之王", 730, 300, 830, 324),
+                OcrLine("8小时", 930, 300, 995, 324),
+                OcrLine("圣水收集器", 730, 350, 830, 374),
+                OcrLine("7小时20分钟", 890, 350, 995, 374)
+            ),
+            1_024, 460, 0, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(
+            mapOf("金矿" to 7_740L, "防空火箭" to 18_900L),
+            result.tasks.associate { it.name to it.rawRemainingSeconds }
+        )
+    }
+
+    @Test
     fun completedTaskNeedsTwoConfirmedGameAbsencesBeforeRemoval() {
         val completed = UpgradeTask(
             world = World.HOME,

@@ -94,14 +94,21 @@ class DetectionEngine {
         val panelTitle = buildingPanelTitle ?: militaryPanelTitle
         val militaryPanelOpen = militaryPanelTitle != null
         val suggestionHeader = ordered.firstOrNull { isSuggestionHeader(it.text) }
-        val panelOpen = panelTitle != null || suggestionHeader != null || ordered.any {
+        // 面板右上角的关闭按钮是面板已打开的结构性证据，标题被 OCR 漏读时也能兜底。
+        val closeButton = ordered.firstOrNull {
+            it.centerX >= width * 75 / 100 && it.centerY <= height * 16 / 100 &&
+                it.text.trim().lowercase() in CLOSE_BUTTON_TEXTS
+        }
+        val panelOpen = panelTitle != null || suggestionHeader != null || closeButton != null || ordered.any {
             containsAny(it.text, listOf("临时工人", "排队建造", "建筑和英雄", "军队升级"))
         }
         // “建议升级 / 工人空闲 / 临时工人”以下的条目展示的是升级价格与升级耗时，不是进行中的倒计时。
+        // 没有任何分区标记时，只认屏幕上半部分的进度条区域，避免把下方列表耗时当成进行中。
         val panelCutoffY = listOfNotNull(
             suggestionHeader,
             ordered.firstOrNull { it.centerX >= width * 50 / 100 && isPanelCutoffText(it.text) }
         ).minOfOrNull { it.centerY }
+            ?: closeButton?.let { height * 45 / 100 }
         val panelCenterX = (panelTitle ?: suggestionHeader)?.centerX
         // 以面板标题中心定位右栏，避免屏幕中上部的资源数字与“请求增援”倒计时被当成面板项目。
         val rightPanelLeft = if (panelCenterX != null) {
@@ -429,7 +436,7 @@ class DetectionEngine {
 
     private fun isPanelCutoffText(text: String): Boolean = containsAny(
         text,
-        listOf("工人空闲", "空闲中", "临时工人", "排队建造", "请求增援", "建议升级", "其他升级")
+        listOf("工人空闲", "空闲中", "临时工人", "排队建造", "请求增援", "建议升", "其他升", "推荐升")
     )
 
     private fun isBattleOrEventTimer(text: String): Boolean = containsAny(
@@ -527,15 +534,24 @@ class DetectionEngine {
         )
     )
 
-    private fun isBuildingPanelTitle(text: String): Boolean =
-        containsAny(text, listOf("建筑与英雄", "建筑和英雄", "buildingsandheroes"))
+    private fun isBuildingPanelTitle(text: String): Boolean {
+        val value = compact(text)
+        return value.contains("建筑和英雄") || value.contains("建筑与英雄") || value.contains("建筑和英") ||
+            value.contains("buildingsandheroes")
+    }
 
-    private fun isMilitaryPanelTitle(text: String): Boolean =
-        containsAny(text, listOf("军队升级", "军队升級", "armyupgrades"))
+    private fun isMilitaryPanelTitle(text: String): Boolean {
+        val value = compact(text)
+        return value.contains("军队升级") || value.contains("军队升級") || value.contains("军队升") ||
+            value.contains("armyupgrades")
+    }
 
     private fun isSuggestionHeader(text: String): Boolean = containsAny(
         text,
-        listOf("建议升级", "建議升級", "其他升级", "其他升級", "suggestedupgrades", "otherupgrades")
+        listOf(
+            "建议升级", "建議升級", "建议升", "其他升级", "其他升級", "其他升", "推荐升级",
+            "suggestedupgrades", "otherupgrades"
+        )
     )
 
     private fun compact(text: String): String = text.lowercase().replace(Regex("\\s+"), "")
@@ -554,5 +570,6 @@ class DetectionEngine {
         private const val PENDING_TASK_TTL_MS = 90_000L
         private const val FINISHED_MISSING_SCANS_TO_REMOVE = 2
         private const val DUPLICATE_RAW_TOLERANCE_SECONDS = 90L
+        private val CLOSE_BUTTON_TEXTS = setOf("x", "×", "✕", "✖", "关闭", "close")
     }
 }
