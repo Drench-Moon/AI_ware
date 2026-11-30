@@ -373,6 +373,12 @@ class DetectionEngine {
         tasks.firstOrNull {
             it.accountId == accountId && it.world == candidate.world && it.slot == candidate.slot && !it.source.startsWith("手动添加")
         }?.let { return it }
+        // 同名项目优先匹配并自我纠正：旧版误识别出的“兵营 3 秒”会被新读到的“兵营 11小时50分”覆盖，
+        // 避免残留任务与新的待复核项目同时存在。
+        tasks.filter {
+            it.accountId == accountId && it.world == candidate.world && it.kind == candidate.kind &&
+                canonicalizeName(it.name) == candidate.name && !it.source.startsWith("手动添加")
+        }.minByOrNull { abs(predictRaw(it, now, boosts) - candidate.rawSeconds) }?.let { return it }
         return tasks.filter { it.accountId == accountId && it.world == candidate.world && it.kind == candidate.kind && it.slot.isNotBlank() }
             .minByOrNull { abs(predictRaw(it, now, boosts) - candidate.rawSeconds) }
             ?.takeIf { abs(predictRaw(it, now, boosts) - candidate.rawSeconds) <= max(120L, candidate.rawSeconds / 5) }

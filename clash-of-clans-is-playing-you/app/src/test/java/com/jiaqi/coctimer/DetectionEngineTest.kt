@@ -450,6 +450,66 @@ class DetectionEngineTest {
     }
 
     @Test
+    fun buildingPanelActiveRowsAboveWorkerButtonsAreDetectedExactly() {
+        val result = engine.process(
+            buildingPanelScreenshotLines(), 2_000, 881, 0, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(
+            mapOf(
+                "储金罐" to 39_120L,
+                "兵营" to 42_600L,
+                "训练营" to 147_600L,
+                "大本营" to 169_200L
+            ),
+            result.tasks.associate { it.name to it.rawRemainingSeconds }
+        )
+    }
+
+    @Test
+    fun staleWrongTimerWithSameNameIsCorrectedByNewReading() {
+        val staleBarracks = UpgradeTask(
+            id = "old-bing", world = World.HOME, kind = TaskKind.BUILDING, name = "兵营",
+            rawRemainingSeconds = 3, observedAt = now - 200_000, finishAt = now - 197_000,
+            source = "OCR", slot = "old-slot-1", alarmEnabled = true
+        )
+        val staleGoldStorage = UpgradeTask(
+            id = "old-chu", world = World.HOME, kind = TaskKind.BUILDING, name = "储金罐",
+            rawRemainingSeconds = 3_120, observedAt = now - 200_000, finishAt = now - 196_880,
+            source = "OCR", slot = "old-slot-2", alarmEnabled = true
+        )
+        val result = engine.process(
+            buildingPanelScreenshotLines(), 2_000, 881, 0, World.HOME,
+            listOf(staleBarracks, staleGoldStorage), emptyList(), now
+        )
+        assertEquals(4, result.tasks.size)
+        assertEquals(42_600L, result.tasks.first { it.name == "兵营" }.rawRemainingSeconds)
+        assertEquals(39_120L, result.tasks.first { it.name == "储金罐" }.rawRemainingSeconds)
+        assertTrue(result.tasks.first { it.name == "兵营" }.alarmEnabled)
+    }
+
+    private fun buildingPanelScreenshotLines(): List<OcrLine> = listOf(
+        OcrLine("89 572", 1_200, 20, 1_340, 60),
+        OcrLine("建筑和英雄", 1_580, 20, 1_920, 70),
+        OcrLine("储金罐", 1_440, 90, 1_540, 130),
+        OcrLine("10小时52分钟", 1_850, 90, 1_990, 130),
+        OcrLine("兵营", 1_440, 145, 1_510, 185),
+        OcrLine("11小时50分钟", 1_850, 145, 1_990, 185),
+        OcrLine("训练营", 1_440, 200, 1_560, 240),
+        OcrLine("1天17小时", 1_880, 200, 1_990, 240),
+        OcrLine("大本营", 1_440, 255, 1_540, 295),
+        OcrLine("1天23小时", 1_880, 255, 1_990, 295),
+        OcrLine("临时工人未激活", 1_480, 320, 1_700, 360),
+        OcrLine("排队建造未激活", 1_720, 320, 1_980, 360),
+        OcrLine("建议升级", 1_760, 395, 1_880, 435),
+        OcrLine("野蛮人之王", 1_480, 470, 1_620, 510),
+        OcrLine("2小时", 1_900, 470, 1_960, 510),
+        OcrLine("5 000", 1_860, 520, 1_960, 560),
+        OcrLine("37秒", 1_900, 590, 1_960, 630),
+        OcrLine("300", 1_880, 640, 1_960, 680),
+        OcrLine("1天 23小时", 300, 400, 460, 440)
+    )
+
+    @Test
     fun completedTaskNeedsTwoConfirmedGameAbsencesBeforeRemoval() {
         val completed = UpgradeTask(
             world = World.HOME,
