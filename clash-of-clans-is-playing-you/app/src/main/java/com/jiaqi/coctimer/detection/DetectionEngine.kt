@@ -37,7 +37,15 @@ class DetectionEngine {
         val name: String,
         val slot: String,
         val centerX: Int,
-        val top: Int
+        val top: Int,
+        val nameLineIndex: Int,
+        val nameDistance: Int
+    )
+
+    private data class NameMatch(
+        val lineIndex: Int,
+        val name: String,
+        val distance: Int
     )
 
     private data class BoostRule(
@@ -169,12 +177,24 @@ class DetectionEngine {
                 return@forEachIndexed
             }
             val slot = "${(line.centerX * 12 / width.coerceAtLeast(1))}:${(line.centerY * 12 / height.coerceAtLeast(1))}"
-            val resolvedName = findName(ordered, index)?.let(::canonicalizeName)
-            if (resolvedName == null) {
+            val nameMatch = findName(ordered, index)
+            if (nameMatch == null) {
                 ignoredNoNameTimers++
                 return@forEachIndexed
             }
-            candidates += Candidate(raw, world, kind, resolvedName, slot, line.centerX, line.top)
+            val resolvedName = canonicalizeName(nameMatch.name)
+            candidates += Candidate(
+                raw, world, kind, resolvedName, slot, line.centerX, line.top,
+                nameMatch.lineIndex, nameMatch.distance
+            )
+        }
+        val nameConflictLosers = candidates.groupBy { it.nameLineIndex }
+            .flatMap { (_, rows) ->
+                if (rows.size <= 1) emptyList() else rows.sortedBy { it.nameDistance }.drop(1)
+            }
+        if (nameConflictLosers.isNotEmpty()) {
+            candidates.removeAll(nameConflictLosers.toSet())
+            ignoredNoNameTimers += nameConflictLosers.size
         }
         val namedPanelCandidates = candidates.filter {
             panelOpen && it.centerX >= width * 64 / 100 && !isGenericTaskName(it.name)
@@ -418,24 +438,32 @@ class DetectionEngine {
         return (task.rawRemainingSeconds - boostedSeconds * task.rateFactor - normalSeconds).coerceAtLeast(1L)
     }
 
-    private fun findName(lines: List<OcrLine>, index: Int): String? {
+    private fun findName(lines: List<OcrLine>, index: Int): NameMatch? {
         val anchor = lines[index]
         val anchorHeight = (anchor.bottom - anchor.top).coerceAtLeast(1)
-        // 名称与时间必须有明显垂直重叠；仅 centerY 接近不够，长 OCR 框可能跨到相邻行。
+        // 同一行的名称和时间可能字号、基线不同：只需部分垂直重叠，中心差允许随较高框放宽。
+        // 相邻行若不重叠仍会被排除；跨行长名称由后面的 nameLineIndex 冲突消解只分配给一行。
         return lines.withIndex()
             .filter { (otherIndex, line) ->
                 if (otherIndex == index) return@filter false
                 val lineHeight = (line.bottom - line.top).coerceAtLeast(1)
                 val overlap = min(anchor.bottom, line.bottom) - max(anchor.top, line.top)
-                val sameRow = overlap * 2 >= min(anchorHeight, lineHeight) &&
-                    abs(line.centerY - anchor.centerY) * 2 <= min(anchorHeight, lineHeight)
+                val sameRow = overlap * 3 >= min(anchorHeight, lineHeight) &&
+                    abs(line.centerY - anchor.centerY) <= max(28, max(anchorHeight, lineHeight) / 2)
                 sameRow &&
                     line.right <= anchor.left + 8 &&
                     anchor.left - line.right in -8..520 &&
                     isValidName(line)
             }
             .minByOrNull { (_, line) -> abs(anchor.left - line.right) + abs(anchor.centerY - line.centerY) }
-            ?.value?.text?.trim()
+            ?.let { matched ->
+                val line = matched.value
+                NameMatch(
+                    matched.index,
+                    line.text.trim(),
+                    abs(anchor.left - line.right) + abs(anchor.centerY - line.centerY)
+                )
+            }
     }
 
     private fun canonicalizeName(name: String): String {

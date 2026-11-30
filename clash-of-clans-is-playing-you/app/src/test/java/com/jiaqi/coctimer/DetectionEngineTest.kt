@@ -655,6 +655,39 @@ class DetectionEngineTest {
     }
 
     @Test
+    fun sameRowWithDifferentFontBoxesIsStillDetected() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("防空火箭", 1_980, 120, 2_180, 180),
+                OcrLine("2小时35分钟", 2_500, 110, 2_700, 138),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(1, result.tasks.size)
+        assertEquals("防空火箭", result.tasks.single().name)
+        assertEquals(9_300L, result.tasks.single().rawRemainingSeconds)
+    }
+
+    @Test
+    fun oneTallNameBoxCannotNameTwoAdjacentTimers() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("法师塔", 1_980, 200, 2_150, 280),
+                OcrLine("5小时45分钟", 2_500, 190, 2_700, 220),
+                OcrLine("7小时46分钟", 2_500, 250, 2_800, 280),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(1, result.tasks.size)
+        assertEquals("法师塔", result.tasks.single().name)
+        assertEquals(27_960L, result.tasks.single().rawRemainingSeconds)
+    }
+
+    @Test
     fun confirmedTaskIsNotOverwrittenBySingleBadFrame() {
         val confirmed = UpgradeTask(
             id = "wizard", world = World.HOME, kind = TaskKind.BUILDING, name = "法师塔",
