@@ -69,5 +69,8 @@ data class UpgradeTask(
     val accountId: String = DEFAULT_ACCOUNT_ID,
     val missingAfterFinish: Int = 0,
     val pendingName: String? = null,
-    val pendingNameReadings: Int = 0
+    val pendingNameReadings: Int = 0,
+    val pendingRawSeconds: Long? = null,
+    val pendingRawObservedAt: Long = 0,
+    val pendingRawReadings: Int = 0
 )

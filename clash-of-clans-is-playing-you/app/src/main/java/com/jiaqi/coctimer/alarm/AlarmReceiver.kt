@@ -11,6 +11,7 @@ import android.graphics.Color
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
+import com.jiaqi.coctimer.MainActivity
 import com.jiaqi.coctimer.R
 import com.jiaqi.coctimer.data.TimerStore
 import com.jiaqi.coctimer.model.TaskKind
@@ -46,7 +47,8 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 
     private fun showAlarm(context: Context, task: UpgradeTask) {
-        val accountName = TimerStore(context).accountName(task.accountId)
+        val store = TimerStore(context)
+        val accountName = store.accountName(task.accountId)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
@@ -93,17 +95,80 @@ class AlarmReceiver : BroadcastReceiver() {
             .setVibrate(longArrayOf(0, 500, 400, 500, 400, 800))
             .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
             .setShowWhen(true)
+            .setWhen(task.finishAt)
+            .setGroup(GROUP_KEY)
+            .setNumber(completedTaskCount(store))
             .build()
             .apply { flags = flags or Notification.FLAG_INSISTENT }
         manager.notify(task.id.hashCode(), notification)
+        updateBadge(context)
     }
 
     companion object {
         const val CHANNEL_ID = "coc_upgrade_alarms"
+        private const val BADGE_CHANNEL_ID = "coc_completion_badge"
+        private const val GROUP_KEY = "coc_completed_upgrades"
+        private const val BADGE_NOTIFICATION_ID = 41_900_001
 
         fun dismiss(context: Context, taskId: String) {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.cancel(taskId.hashCode())
+            updateBadge(context)
+        }
+
+        private fun updateBadge(context: Context) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val count = completedTaskCount(TimerStore(context))
+            if (count <= 0) {
+                manager.cancel(BADGE_NOTIFICATION_ID)
+                return
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = NotificationChannel(
+                    BADGE_CHANNEL_ID,
+                    "完成项目数字角标",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "在支持的应用图标上显示待确认完成项目数量"
+                    setShowBadge(true)
+                    setSound(null, null)
+                    enableVibration(false)
+                }
+                manager.createNotificationChannel(channel)
+            }
+            val openApp = PendingIntent.getActivity(
+                context,
+                BADGE_NOTIFICATION_ID,
+                Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(context, BADGE_CHANNEL_ID)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(context)
+            }
+            val summary = builder
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("$count 个升级项目已完成")
+                .setContentText("打开 Game plays you 查看并确认")
+                .setNumber(count)
+                .setGroup(GROUP_KEY)
+                .setGroupSummary(true)
+                .setContentIntent(openApp)
+                .setOngoing(true)
+                .setAutoCancel(false)
+                .setOnlyAlertOnce(true)
+                .setPriority(Notification.PRIORITY_LOW)
+                .build()
+            manager.notify(BADGE_NOTIFICATION_ID, summary)
+        }
+
+        private fun completedTaskCount(store: TimerStore): Int {
+            val now = System.currentTimeMillis()
+            return store.tasks().count {
+                it.alarmEnabled && it.finishAt <= now && it.source != "测试"
+            }
         }
     }
 }

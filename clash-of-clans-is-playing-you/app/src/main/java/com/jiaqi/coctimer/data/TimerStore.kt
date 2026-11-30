@@ -206,7 +206,10 @@ class TimerStore(context: Context) {
                 accountId = item.optString("accountId").ifBlank { DEFAULT_ACCOUNT_ID },
                 missingAfterFinish = item.optInt("missingAfterFinish", 0).coerceAtLeast(0),
                 pendingName = item.optString("pendingName").takeIf { it.isNotBlank() },
-                pendingNameReadings = item.optInt("pendingNameReadings", 0).coerceAtLeast(0)
+                pendingNameReadings = item.optInt("pendingNameReadings", 0).coerceAtLeast(0),
+                pendingRawSeconds = item.optLong("pendingRawSeconds", -1L).takeIf { it >= 0 },
+                pendingRawObservedAt = item.optLong("pendingRawObservedAt", 0L),
+                pendingRawReadings = item.optInt("pendingRawReadings", 0).coerceAtLeast(0)
             )
         }
         return result
@@ -252,6 +255,9 @@ class TimerStore(context: Context) {
         put("missingAfterFinish", task.missingAfterFinish)
         put("pendingName", task.pendingName ?: "")
         put("pendingNameReadings", task.pendingNameReadings)
+        put("pendingRawSeconds", task.pendingRawSeconds ?: -1L)
+        put("pendingRawObservedAt", task.pendingRawObservedAt)
+        put("pendingRawReadings", task.pendingRawReadings)
     }
 
     companion object {

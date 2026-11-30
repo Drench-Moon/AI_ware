@@ -775,6 +775,37 @@ class DetectionEngineTest {
     }
 
     @Test
+    fun consistentNewTimeCorrectsConfirmedTaskOnSecondFrame() {
+        val old = confirmedTask("air-defense", "防空火箭", 176)
+        val first = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("防空火箭", 1_980, 120, 2_180, 170),
+                OcrLine("13分钟2秒", 2_500, 130, 2_700, 175),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 1, World.HOME, listOf(old), emptyList(), now
+        )
+        assertEquals(176L, first.tasks.single().rawRemainingSeconds)
+        assertEquals(782L, first.tasks.single().pendingRawSeconds)
+        assertEquals(1, first.tasks.single().pendingRawReadings)
+
+        val second = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("防空火箭", 1_980, 120, 2_180, 170),
+                OcrLine("12分钟59秒", 2_500, 130, 2_700, 175),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 1, World.HOME, first.tasks, emptyList(), now + 2_500
+        )
+        assertEquals(779L, second.tasks.single().rawRemainingSeconds)
+        assertEquals(null, second.tasks.single().pendingRawSeconds)
+        assertEquals(0, second.tasks.single().pendingRawReadings)
+        assertTrue(second.tasks.single().alarmEnabled)
+    }
+
+    @Test
     fun normalCountdownDecreaseStillUpdatesConfirmedTask() {
         val confirmed = UpgradeTask(
             id = "tower", world = World.HOME, kind = TaskKind.BUILDING, name = "箭塔",

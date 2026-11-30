@@ -231,13 +231,31 @@ class DetectionEngine {
             val predictedRaw = match?.let { predictRaw(it, now, boosts) }
             val consistent = predictedRaw != null &&
                 abs(candidate.rawSeconds - predictedRaw) <= max(120L, predictedRaw / 288L)
-            // 已确认项目不能被下一帧的偶发误识别覆盖；真实加速状态另行按加速模型校正。
-            // 未确认项目仍允许后续读数修正，确认后如确需变更可手动校正或删除。
+            var acceptedCorrection = false
+            // 已确认项目不被单帧异常覆盖；但异常读数连续两帧一致时必须允许纠正，
+            // 否则初次确认的错误时间会永久锁住（例如真实 13 分钟一直被留成 2 分钟）。
             if (match != null && match.confirmedReadings >= 2 && predictedRaw != null &&
                 !consistent && activeBoost == null
             ) {
-                ignoredUnstableTimers++
-                return@forEach
+                val pendingPredicted = match.pendingRawSeconds?.let { pending ->
+                    val elapsed = ((now - match.pendingRawObservedAt) / 1_000L).coerceAtLeast(0L)
+                    (pending - elapsed).coerceAtLeast(1L)
+                }
+                val pendingConsistent = pendingPredicted != null &&
+                    abs(candidate.rawSeconds - pendingPredicted) <= max(120L, pendingPredicted / 288L)
+                val correctionReadings = if (pendingConsistent) match.pendingRawReadings + 1 else 1
+                if (pendingConsistent && correctionReadings >= 2) {
+                    acceptedCorrection = true
+                } else {
+                    updated.removeAll { it.id == match.id }
+                    updated += match.copy(
+                        pendingRawSeconds = candidate.rawSeconds,
+                        pendingRawObservedAt = now,
+                        pendingRawReadings = correctionReadings
+                    )
+                    ignoredUnstableTimers++
+                    return@forEach
+                }
             }
             if (match != null) available.remove(match)
             var semantics = if (activeBoost == null) TimerSemantics.UNKNOWN else match?.semantics ?: TimerSemantics.UNKNOWN
@@ -281,10 +299,11 @@ class DetectionEngine {
             val confirmed = when {
                 match == null -> 1
                 !nameStable -> match.confirmedReadings.coerceAtLeast(1)
-                consistent || activeBoost != null -> (match.confirmedReadings + 1).coerceAtMost(99)
+                consistent || acceptedCorrection || activeBoost != null -> (match.confirmedReadings + 1).coerceAtMost(99)
                 else -> 1
             }
             val finishAt = BoostCalculator.estimateFinishAt(now, candidate.rawSeconds, activeBoost, semantics)
+            updated.removeAll { it.id == match?.id }
             updated += UpgradeTask(
                 id = match?.id ?: java.util.UUID.randomUUID().toString(),
                 world = candidate.world,
@@ -302,7 +321,10 @@ class DetectionEngine {
                 accountId = accountId,
                 missingAfterFinish = 0,
                 pendingName = pendingName,
-                pendingNameReadings = pendingNameReadings
+                pendingNameReadings = pendingNameReadings,
+                pendingRawSeconds = null,
+                pendingRawObservedAt = 0,
+                pendingRawReadings = 0
             )
         }
 
@@ -337,7 +359,7 @@ class DetectionEngine {
             if (ignoredPanelTimers > 0) append("已排除 $ignoredPanelTimers 个升级价格或列表耗时。")
             if (ignoredNoNameTimers > 0) append("已排除 $ignoredNoNameTimers 个无法确认名称的倒计时。")
             if (ignoredResearchTimers > 0) append("已排除 $ignoredResearchTimers 个无进行中证据的研究倒计时。")
-            if (ignoredUnstableTimers > 0) append("已忽略 $ignoredUnstableTimers 个与已确认项目冲突的单帧读数。")
+            if (ignoredUnstableTimers > 0) append("已暂缓 $ignoredUnstableTimers 个与已确认项目冲突的读数，连续一致后自动校正。")
             if (rejectedOverflow) append("候选数量异常，本帧不创建项目。")
         }
         val panelHint = if (panelOpen) "" else "请打开“建筑和英雄”或“军队升级”面板以识别。"
