@@ -246,7 +246,7 @@ class DetectionEngineTest {
         val lines = listOf(OcrLine("建筑与英雄", 2_250, 20, 2_510, 70)) +
             (1..11).flatMap { index ->
                 listOf(
-                    OcrLine("箭塔$index", 1_980, index * 90, 2_180, index * 90 + 55),
+                    OcrLine("箭塔${'A' + index - 1}", 1_980, index * 90, 2_180, index * 90 + 55),
                     OcrLine("${index}小时", 2_500, index * 90 + 10, 2_650, index * 90 + 55)
                 )
             } +
@@ -410,6 +410,43 @@ class DetectionEngineTest {
             2_832, 1_280, 0, World.HOME, emptyList(), emptyList(), now
         )
         assertEquals("小队训练营", result.tasks.single().name)
+    }
+
+    @Test
+    fun resourceBarAndReinforcementCountdownAreNotPanelTimers() {
+        val result = engine.process(
+            listOf(
+                OcrLine("2 515 9A", 1_180, 30, 1_330, 70),
+                OcrLine("建筑和英雄", 1_440, 20, 1_870, 60),
+                OcrLine("箭塔", 1_440, 85, 1_560, 130),
+                OcrLine("1小时50分钟", 1_780, 85, 1_960, 130),
+                OcrLine("金矿", 1_440, 140, 1_520, 185),
+                OcrLine("4小时47分钟", 1_780, 140, 1_960, 185),
+                OcrLine("防空火箭", 1_440, 250, 1_600, 295),
+                OcrLine("10小时25分钟", 1_770, 250, 1_960, 295),
+                OcrLine("4小时38分钟", 1_240, 370, 1_360, 410),
+                OcrLine("建议升级", 1_500, 445, 1_820, 490)
+            ),
+            2_000, 881, 0, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(
+            mapOf("箭塔" to 6_600L, "金矿" to 17_220L, "防空火箭" to 37_500L),
+            result.tasks.associate { it.name to it.rawRemainingSeconds }
+        )
+    }
+
+    @Test
+    fun digitHeavyNameIsRejected() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑和英雄", 1_440, 20, 1_870, 60),
+                OcrLine("25159A", 1_440, 85, 1_600, 130),
+                OcrLine("49分55秒", 1_780, 85, 1_960, 130),
+                OcrLine("建议升级", 1_500, 445, 1_820, 490)
+            ),
+            2_000, 881, 0, World.HOME, emptyList(), emptyList(), now
+        )
+        assertTrue(result.tasks.isEmpty())
     }
 
     @Test

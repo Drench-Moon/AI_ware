@@ -102,6 +102,13 @@ class DetectionEngine {
             suggestionHeader,
             ordered.firstOrNull { it.centerX >= width * 50 / 100 && isPanelCutoffText(it.text) }
         ).minOfOrNull { it.centerY }
+        val panelCenterX = (panelTitle ?: suggestionHeader)?.centerX
+        // 以面板标题中心定位右栏，避免屏幕中上部的资源数字与“请求增援”倒计时被当成面板项目。
+        val rightPanelLeft = if (panelCenterX != null) {
+            max(width * 58 / 100, panelCenterX - width * 8 / 100)
+        } else {
+            width * 66 / 100
+        }
         val researchPanelOpen = ordered.any {
             it.centerX >= width * 62 / 100 && containsAny(it.text, listOf("实验室", "實驗室", "laboratory"))
         }
@@ -120,7 +127,7 @@ class DetectionEngine {
                 ignoredBattleTimers++
                 return@forEachIndexed
             }
-            val inRightPanel = panelOpen && line.centerX >= width * 62 / 100
+            val inRightPanel = panelOpen && line.centerX >= rightPanelLeft
             val researchActiveRow = activeResearchEvidence && line.centerX >= width * 62 / 100
             if (!inRightPanel && !researchActiveRow) {
                 // 村庄地图上的时间气泡可能是资源满仓时间，与升级倒计时无法区分，一律不建项目。
@@ -141,7 +148,7 @@ class DetectionEngine {
             }
             val context = nearbyText(ordered, index, 130)
             val kind = if (
-                ((militaryPanelOpen || researchPanelOpen) && line.centerX >= width * 62 / 100) ||
+                ((militaryPanelOpen || researchPanelOpen) && (inRightPanel || researchActiveRow)) ||
                 containsAny(context, listOf("研究", "实验室", "實驗室", "research", "laboratory"))
             ) {
                 TaskKind.RESEARCH
@@ -388,18 +395,16 @@ class DetectionEngine {
 
     private fun findName(lines: List<OcrLine>, index: Int): String? {
         val anchor = lines[index]
-        val sameRow = lines.withIndex()
-            .filter { (otherIndex, line) ->
-                otherIndex != index && abs(line.centerY - anchor.centerY) <= max(48, anchor.bottom - anchor.top) &&
-                    anchor.left - line.right in -24..700 && isValidName(line)
-            }
-            .minByOrNull { (_, line) -> abs(anchor.left - line.right) + abs(anchor.centerY - line.centerY) }
-        if (sameRow != null) return sameRow.value.text.trim()
+        // 面板每行都是“左侧名称 + 右侧时间”，名称必须与时间在同一行，避免把上一行的名称配到本行时间。
         return lines.withIndex()
             .filter { (otherIndex, line) ->
-                otherIndex != index && line.bottom <= anchor.top + 12 && anchor.top - line.bottom in 0..130 && isValidName(line)
+                otherIndex != index &&
+                    abs(line.centerY - anchor.centerY) <= max(40, anchor.bottom - anchor.top) &&
+                    line.right <= anchor.left + 8 &&
+                    anchor.left - line.right in -8..520 &&
+                    isValidName(line)
             }
-            .minByOrNull { (_, line) -> abs(anchor.centerX - line.centerX) + abs(anchor.top - line.bottom) }
+            .minByOrNull { (_, line) -> abs(anchor.left - line.right) + abs(anchor.centerY - line.centerY) }
             ?.value?.text?.trim()
     }
 
@@ -438,8 +443,7 @@ class DetectionEngine {
     private fun hasCostNearby(lines: List<OcrLine>, index: Int, width: Int): Boolean {
         val anchor = lines[index]
         return lines.any { other ->
-            other !== anchor && other.centerX >= width * 62 / 100 &&
-                abs(other.centerY - anchor.centerY) <= 45 &&
+            other !== anchor && other.centerX >= width * 62 / 100 && abs(other.centerY - anchor.centerY) <= 45 &&
                 other.right <= anchor.left + 24 &&
                 isPureNumber(other.text)
         }
@@ -452,6 +456,7 @@ class DetectionEngine {
         if (isPureNumber(text)) return false
         if (text.length !in 2..14) return false
         if (text.none { it.isLetter() }) return false
+        if (text.count { it.isDigit() } >= text.length / 2) return false
         if (containsAny(text, invalidNameKeywords)) return false
         return true
     }
