@@ -16,14 +16,24 @@ class DetectionEngineTest {
 
     @Test
     fun newTimerNeedsTwoConsistentReadingsBeforeAlarm() {
-        val lines = listOf(OcrLine("2小时", 100, 100, 250, 140))
-        val first = engine.process(lines, 1_000, 2_000, 1, World.HOME, emptyList(), emptyList(), now)
+        val lines = listOf(
+            OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+            OcrLine("箭塔", 1_980, 120, 2_100, 175),
+            OcrLine("2小时", 2_500, 130, 2_700, 175),
+            OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+        )
+        val first = engine.process(lines, 2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now)
         assertEquals(1, first.tasks.size)
         assertFalse(first.tasks.single().alarmEnabled)
 
-        val secondLines = listOf(OcrLine("1小时59分57秒", 100, 100, 250, 140))
+        val secondLines = listOf(
+            OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+            OcrLine("箭塔", 1_980, 120, 2_100, 175),
+            OcrLine("1小时59分57秒", 2_500, 130, 2_700, 175),
+            OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+        )
         val second = engine.process(
-            secondLines, 1_000, 2_000, 1, World.HOME,
+            secondLines, 2_832, 1_280, 1, World.HOME,
             first.tasks, first.boosts, now + 3_000L
         )
         assertTrue(second.tasks.single().alarmEnabled)
@@ -36,24 +46,27 @@ class DetectionEngineTest {
             listOf(
                 OcrLine("研究药水 24倍", 10, 10, 300, 45),
                 OcrLine("59分 59秒", 20, 55, 220, 90),
-                OcrLine("实验室", 100, 300, 260, 340),
-                OcrLine("2小时", 100, 400, 250, 440)
+                OcrLine("实验室 · 正在研究", 1_980, 260, 2_250, 310),
+                OcrLine("飞龙", 1_980, 320, 2_080, 375),
+                OcrLine("2小时", 2_500, 330, 2_700, 375)
             ),
-            1_000, 2_000, 1, World.HOME, emptyList(), emptyList(), now
+            2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now
         )
         assertEquals(1, first.boosts.size)
         assertEquals(24, first.boosts.single().factor)
         assertEquals(TaskKind.RESEARCH, first.tasks.single().kind)
+        assertEquals("飞龙", first.tasks.single().name)
         assertEquals(now + 300_000L, first.tasks.single().finishAt)
 
         val second = engine.process(
             listOf(
                 OcrLine("研究药水 24倍", 10, 10, 300, 45),
                 OcrLine("59分 54秒", 20, 55, 220, 90),
-                OcrLine("实验室", 100, 300, 260, 340),
-                OcrLine("1小时58分钟", 100, 400, 250, 440)
+                OcrLine("实验室 · 正在研究", 1_980, 260, 2_250, 310),
+                OcrLine("飞龙", 1_980, 320, 2_080, 375),
+                OcrLine("1小时58分钟", 2_500, 330, 2_700, 375)
             ),
-            1_000, 2_000, 1, World.HOME, first.tasks, first.boosts, now + 5_000L
+            2_832, 1_280, 1, World.HOME, first.tasks, first.boosts, now + 5_000L
         )
         assertTrue(second.tasks.single().alarmEnabled)
         assertEquals(now + 300_000L, second.tasks.single().finishAt)
@@ -65,9 +78,12 @@ class DetectionEngineTest {
             listOf(
                 OcrLine("建筑工人药水 24倍", 10, 10, 300, 45),
                 OcrLine("59分 59秒", 20, 55, 220, 90),
-                OcrLine("20小时", 100, 400, 250, 440)
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("箭塔", 1_980, 120, 2_100, 175),
+                OcrLine("20小时", 2_500, 130, 2_700, 175),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
             ),
-            1_000, 2_000, 1, World.HOME, emptyList(), emptyList(), now
+            2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now
         )
         assertEquals(24, result.boosts.single().factor)
         assertEquals(TaskKind.BUILDING, result.tasks.single().kind)
@@ -89,13 +105,18 @@ class DetectionEngineTest {
 
     @Test
     fun identicalTimersRemainSeparatedByAccount() {
-        val initialLines = listOf(OcrLine("2小时", 100, 100, 250, 140))
+        fun panelLines(remaining: String) = listOf(
+            OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+            OcrLine("箭塔", 1_980, 120, 2_100, 175),
+            OcrLine(remaining, 2_500, 130, 2_700, 175),
+            OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+        )
         val accountA = engine.process(
-            initialLines, 1_000, 2_000, 1, World.HOME,
+            panelLines("2小时"), 2_832, 1_280, 1, World.HOME,
             emptyList(), emptyList(), now, accountId = "account-a"
         )
         val accountB = engine.process(
-            initialLines, 1_000, 2_000, 1, World.HOME,
+            panelLines("2小时"), 2_832, 1_280, 1, World.HOME,
             accountA.tasks, accountA.boosts, now, accountId = "account-b"
         )
         assertEquals(2, accountB.tasks.size)
@@ -103,8 +124,7 @@ class DetectionEngineTest {
         assertEquals(1, accountB.tasks.count { it.accountId == "account-b" })
 
         val updatedA = engine.process(
-            listOf(OcrLine("1小时59分57秒", 100, 100, 250, 140)),
-            1_000, 2_000, 1, World.HOME,
+            panelLines("1小时59分57秒"), 2_832, 1_280, 1, World.HOME,
             accountB.tasks, accountB.boosts, now + 3_000L, accountId = "account-a"
         )
         assertTrue(updatedA.tasks.single { it.accountId == "account-a" }.alarmEnabled)
@@ -115,11 +135,13 @@ class DetectionEngineTest {
     fun separatesBuilderBaseWorld() {
         val result = engine.process(
             listOf(
-                OcrLine("建筑大师基地", 10, 10, 300, 45),
-                OcrLine("星空实验室", 100, 300, 300, 340),
-                OcrLine("30分钟", 100, 400, 250, 440)
+                OcrLine("建筑大师基地", 100, 10, 300, 45),
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("星空实验室", 1_980, 120, 2_250, 175),
+                OcrLine("30分钟", 2_500, 130, 2_700, 175),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
             ),
-            1_000, 2_000, 0, World.HOME, emptyList(), emptyList(), now
+            2_832, 1_280, 0, World.HOME, emptyList(), emptyList(), now
         )
         assertEquals(World.BUILDER, result.tasks.single().world)
         assertEquals(TaskKind.RESEARCH, result.tasks.single().kind)
@@ -208,8 +230,9 @@ class DetectionEngineTest {
     fun activeResearchWithEvidenceIsAccepted() {
         val result = engine.process(
             listOf(
-                OcrLine("实验室 · 正在研究", 1_980, 120, 2_250, 170),
-                OcrLine("剩余时间 2小时", 2_500, 125, 2_700, 170)
+                OcrLine("实验室 · 正在研究", 1_980, 100, 2_250, 150),
+                OcrLine("飞龙", 1_980, 160, 2_080, 215),
+                OcrLine("剩余时间 2小时", 2_400, 165, 2_700, 215)
             ),
             2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now
         )
@@ -220,21 +243,31 @@ class DetectionEngineTest {
 
     @Test
     fun abnormalCandidateCountRejectsWholeFrame() {
-        val lines = (1..11).map { index ->
-            OcrLine("${index}小时", 100, index * 100, 300, index * 100 + 40)
-        }
-        val result = engine.process(lines, 1_000, 2_000, 1, World.HOME, emptyList(), emptyList(), now)
+        val lines = listOf(OcrLine("建筑与英雄", 2_250, 20, 2_510, 70)) +
+            (1..11).flatMap { index ->
+                listOf(
+                    OcrLine("箭塔$index", 1_980, index * 90, 2_180, index * 90 + 55),
+                    OcrLine("${index}小时", 2_500, index * 90 + 10, 2_650, index * 90 + 55)
+                )
+            } +
+            OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+        val result = engine.process(lines, 2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now)
         assertTrue(result.tasks.isEmpty())
     }
 
     @Test
     fun stalePendingOcrTaskIsRemovedWhenItDisappears() {
         val first = engine.process(
-            listOf(OcrLine("2小时", 100, 100, 250, 140)),
-            1_000, 2_000, 1, World.HOME, emptyList(), emptyList(), now
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("箭塔", 1_980, 120, 2_100, 175),
+                OcrLine("2小时", 2_500, 130, 2_700, 175),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now
         )
         val second = engine.process(
-            emptyList(), 1_000, 2_000, 1, World.HOME, first.tasks, first.boosts, now + 90_001L
+            emptyList(), 2_832, 1_280, 1, World.HOME, first.tasks, first.boosts, now + 90_001L
         )
         assertTrue(second.tasks.isEmpty())
     }
@@ -304,7 +337,79 @@ class DetectionEngineTest {
             1_000, 2_000, 0, World.BUILDER, emptyList(), emptyList(), now
         )
         assertEquals(World.CAPITAL, result.world)
-        assertEquals(World.CAPITAL, result.tasks.single().world)
+        assertTrue(result.tasks.isEmpty())
+    }
+
+    @Test
+    fun buildingPanelListShowsUpgradeCostNotCountdown() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("小队训练营", 1_980, 90, 2_180, 145),
+                OcrLine("11秒", 2_500, 100, 2_650, 145),
+                OcrLine("兵营", 1_980, 160, 2_080, 215),
+                OcrLine("21秒", 2_500, 170, 2_650, 215),
+                OcrLine("郡城堡垒", 1_980, 230, 2_180, 285),
+                OcrLine("7小时17分31秒", 2_420, 240, 2_700, 285),
+                OcrLine("工人空闲中", 2_260, 330, 2_420, 380),
+                OcrLine("建议升级", 2_260, 420, 2_400, 470),
+                OcrLine("兽人之王", 1_980, 500, 2_180, 555),
+                OcrLine("5 000", 2_500, 500, 2_650, 545),
+                OcrLine("暗黑法术工厂", 1_980, 580, 2_180, 635),
+                OcrLine("260 000", 2_480, 580, 2_650, 625),
+                OcrLine("6小时13分钟", 2_420, 640, 2_700, 685),
+                OcrLine("金矿", 1_050, 600, 1_200, 645),
+                OcrLine("7小时17分钟", 1_050, 650, 1_260, 695),
+                OcrLine("329 960", 2_480, 700, 2_650, 745)
+            ),
+            2_832, 1_280, 0, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(
+            setOf("小队训练营", "兵营", "郡城堡垒"),
+            result.tasks.mapTo(mutableSetOf()) { it.name }
+        )
+    }
+
+    @Test
+    fun villageMapBubbleTimersAreIgnored() {
+        val result = engine.process(
+            listOf(
+                OcrLine("7小时17分钟", 200, 300, 400, 345),
+                OcrLine("1天6小时11分钟", 250, 400, 480, 445),
+                OcrLine("主世界", 100, 500, 250, 545)
+            ),
+            1_024, 600, 0, World.BUILDER, emptyList(), emptyList(), now
+        )
+        assertTrue(result.tasks.isEmpty())
+        assertEquals(World.HOME, result.world)
+    }
+
+    @Test
+    fun battleCountdownIsNeverAnUpgradeTimer() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("离战斗结束还有", 2_300, 90, 2_520, 135),
+                OcrLine("2分8秒", 2_550, 140, 2_700, 185),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 0, World.HOME, emptyList(), emptyList(), now
+        )
+        assertTrue(result.tasks.isEmpty())
+    }
+
+    @Test
+    fun armyCampNameContainingTrainingKeywordIsAccepted() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("小队训练营", 1_980, 120, 2_200, 175),
+                OcrLine("1小时12分钟", 2_500, 130, 2_700, 175),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 0, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals("小队训练营", result.tasks.single().name)
     }
 
     @Test
