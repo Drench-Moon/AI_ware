@@ -11,8 +11,8 @@ android {
         applicationId = "com.jiaqi.coctimer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 18
-        versionName = "0.5.12"
+        versionCode = 19
+        versionName = "0.6.0"
     }
 
     buildTypes {

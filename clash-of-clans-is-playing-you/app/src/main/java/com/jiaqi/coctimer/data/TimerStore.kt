@@ -271,6 +271,6 @@ class TimerStore(context: Context) {
         private const val KEY_WORLD_MODE = "world_mode"
         private const val KEY_DIAGNOSTICS = "diagnostics"
         private const val KEY_LAST_UPDATE_CHECK = "last_update_check"
-        private const val KEY_STRICT_OCR_RESET = "strict_ocr_reset_v6"
+        private const val KEY_STRICT_OCR_RESET = "strict_ocr_reset_v7"
     }
 }

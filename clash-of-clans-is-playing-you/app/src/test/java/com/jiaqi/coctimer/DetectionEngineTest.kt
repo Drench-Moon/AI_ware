@@ -655,6 +655,51 @@ class DetectionEngineTest {
     }
 
     @Test
+    fun fourRowsKeepIdentityWhenCoordinatesNamesAndHourFragmentsChange() {
+        val first = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("金矿", 1_980, 120, 2_100, 165),
+                OcrLine("2小时10分钟", 2_500, 125, 2_700, 170),
+                OcrLine("金矿", 1_980, 205, 2_100, 250),
+                OcrLine("2小时37分钟", 2_500, 210, 2_700, 255),
+                OcrLine("法师塔", 1_980, 290, 2_150, 335),
+                OcrLine("4小时10分钟", 2_500, 295, 2_700, 340),
+                OcrLine("储金罐", 1_980, 375, 2_150, 420),
+                OcrLine("10小时28分钟", 2_500, 380, 2_700, 425),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(4, first.tasks.size)
+
+        val second = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_253, 23, 2_513, 73),
+                OcrLine("金矿", 1_983, 125, 2_103, 170),
+                OcrLine("2小时10分钟", 2_503, 130, 2_703, 175),
+                OcrLine("金P", 1_983, 210, 2_103, 255),
+                OcrLine("2小时37分钟", 2_503, 215, 2_703, 260),
+                OcrLine("储金罐", 1_983, 295, 2_153, 340),
+                OcrLine("4小时10分钟", 2_503, 300, 2_703, 345),
+                OcrLine("储金罐", 1_983, 380, 2_153, 425),
+                OcrLine("28分钟", 2_560, 385, 2_703, 430),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 1, World.HOME, first.tasks, emptyList(), now + 2_500
+        )
+        assertEquals(4, second.tasks.size)
+        val rows = second.tasks.associateBy { it.slot }
+        assertEquals("金矿", rows.getValue("panel:1").name)
+        assertEquals("金矿", rows.getValue("panel:2").name)
+        assertEquals("法师塔", rows.getValue("panel:3").name)
+        assertEquals(15_000L, rows.getValue("panel:3").rawRemainingSeconds)
+        assertEquals("储金罐", rows.getValue("panel:4").name)
+        assertEquals(37_678L, rows.getValue("panel:4").rawRemainingSeconds)
+        assertEquals(0, second.tasks.count { it.name == "储金罐" && it.rawRemainingSeconds == 15_000L })
+    }
+
+    @Test
     fun bareHourPrefixIsRestoredForStorageTimer() {
         val result = engine.process(
             listOf(
@@ -755,7 +800,7 @@ class DetectionEngineTest {
             OcrLine("3小时56分钟", 2_500, 130, 2_700, 175),
             OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
         )
-        val old = confirmedTask("row", "法师塔", 14_160)
+        val old = confirmedTask("row", "法师塔", 14_160).copy(slot = "panel:1")
         val first = engine.process(lines, 2_832, 1_280, 1, World.HOME, listOf(old), emptyList(), now)
         assertEquals("法师塔", first.tasks.single().name)
         assertEquals("金矿", first.tasks.single().pendingName)

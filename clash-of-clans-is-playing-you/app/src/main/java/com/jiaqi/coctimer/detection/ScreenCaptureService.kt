@@ -194,8 +194,7 @@ class ScreenCaptureService : Service() {
             }
         }
         val visibleLines = filterOwnWindow(lines, width, height)
-        processDetectedLines(visibleLines, width, height)
-        maybeRefinePanel(bitmap, visibleLines)
+        refineSuspiciousTimes(bitmap, visibleLines)
     }
 
     private fun processDetectedLines(
@@ -235,13 +234,17 @@ class ScreenCaptureService : Service() {
         AlarmScheduler.rescheduleAll(this)
     }
 
-    private fun maybeRefinePanel(source: Bitmap, lines: List<OcrLine>) {
+    private fun refineSuspiciousTimes(source: Bitmap, lines: List<OcrLine>) {
         val width = source.width
         val height = source.height
         val title = lines.firstOrNull { line ->
             val text = line.text.replace(Regex("\\s+"), "")
             (text.contains("建筑") && text.contains("英雄")) || text.contains("军队升")
-        } ?: return
+        }
+        if (title == null) {
+            processDetectedLines(lines, width, height)
+            return
+        }
         val cutoff = lines.filter { line ->
             line.centerY > title.centerY && containsAny(
                 line.text,
@@ -250,60 +253,66 @@ class ScreenCaptureService : Service() {
         }.minByOrNull { it.top }
         val activeBottom = cutoff?.top ?: (height * 45 / 100)
         val unitPattern = Regex("天|日|小时|小時|時|时|h|分钟|分鐘|分|m|秒钟|秒鐘|秒|s", RegexOption.IGNORE_CASE)
-        val suspicious = lines.any { line ->
-            if (line.centerX < title.centerX || line.centerY >= activeBottom) return@any false
-            val seconds = TimeParser.parseSeconds(line.text) ?: return@any false
+        val suspicious = lines.filter { line ->
+            if (line.centerX < title.centerX || line.centerY >= activeBottom) return@filter false
+            val seconds = TimeParser.parseSeconds(line.text) ?: return@filter false
             seconds > 0 && unitPattern.findAll(line.text).count() == 1
         }
-        if (!suspicious) return
+        if (suspicious.isEmpty()) {
+            processDetectedLines(lines, width, height)
+            return
+        }
 
-        val left = (title.centerX - width * 22 / 100).coerceIn(0, width - 2)
-        val top = 0
-        val right = width
-        val bottom = activeBottom.coerceIn(top + 2, height)
-        try {
-            val crop = Bitmap.createBitmap(source, left, top, right - left, bottom - top)
-            val scaled = Bitmap.createScaledBitmap(crop, crop.width * 2, crop.height * 2, true)
-            refiningPanel = true
-            recognizer.process(InputImage.fromBitmap(scaled, 0))
-                .addOnSuccessListener { refinedText ->
-                    val refinedLines = refinedText.textBlocks.flatMap { block ->
-                        block.lines.mapNotNull { line ->
-                            val box = line.boundingBox ?: return@mapNotNull null
-                            OcrLine(
-                                line.text,
-                                left + box.left / 2,
-                                top + box.top / 2,
-                                left + box.right / 2,
-                                top + box.bottom / 2
-                            )
+        refiningPanel = true
+        val refinedLines = lines.toMutableList()
+        var suspiciousIndex = 0
+        lateinit var refineNext: () -> Unit
+        refineNext = next@ {
+            if (suspiciousIndex >= suspicious.size) {
+                processDetectedLines(refinedLines, width, height, refined = true)
+                refiningPanel = false
+                return@next
+            }
+            val target = suspicious[suspiciousIndex++]
+            val originalSeconds = TimeParser.parseSeconds(target.text)
+            if (originalSeconds == null) {
+                refineNext()
+                return@next
+            }
+            val verticalPadding = ((target.bottom - target.top) * 0.7f).toInt() + 8
+            val left = (target.left - width * 12 / 100).coerceIn(0, width - 2)
+            val right = (target.right + width * 3 / 100).coerceIn(left + 2, width)
+            val top = (target.top - verticalPadding).coerceIn(0, height - 2)
+            val bottom = (target.bottom + verticalPadding).coerceIn(top + 2, height)
+            try {
+                val crop = Bitmap.createBitmap(source, left, top, right - left, bottom - top)
+                val scaled = Bitmap.createScaledBitmap(crop, crop.width * 4, crop.height * 4, true)
+                recognizer.process(InputImage.fromBitmap(scaled, 0))
+                    .addOnSuccessListener { refinedText ->
+                        val candidateText = refinedText.textBlocks
+                            .flatMap { it.lines }
+                            .sortedWith(compareBy({ it.boundingBox?.top ?: 0 }, { it.boundingBox?.left ?: 0 }))
+                            .joinToString(" ") { it.text }
+                        val refinedSeconds = TimeParser.parseSeconds(candidateText)
+                        val originalUnits = unitPattern.findAll(target.text).count()
+                        val refinedUnits = unitPattern.findAll(candidateText).count()
+                        if (refinedSeconds != null && refinedUnits > originalUnits &&
+                            TimeParser.refinedLongerTimeMatches(originalSeconds, refinedSeconds)
+                        ) {
+                            val position = refinedLines.indexOf(target)
+                            if (position >= 0) refinedLines[position] = target.copy(text = candidateText)
                         }
                     }
-                    val fullRegion = lines.filter { it.centerX >= left && it.centerY < bottom }
-                    val fullTimes = fullRegion.count { TimeParser.parseSeconds(it.text) != null }
-                    val refinedTimes = refinedLines.count { TimeParser.parseSeconds(it.text) != null }
-                    val fullHighUnits = fullRegion.count { hasHourOrDay(it.text) }
-                    val refinedHighUnits = refinedLines.count { hasHourOrDay(it.text) }
-                    val improved = refinedTimes > 0 && refinedTimes >= fullTimes &&
-                        (refinedTimes > fullTimes || refinedHighUnits > fullHighUnits)
-                    if (improved) {
-                        val merged = lines.filterNot { it.centerX >= left && it.centerY < bottom } + refinedLines
-                        processDetectedLines(merged, width, height, refined = true)
+                    .addOnCompleteListener {
+                        scaled.recycle()
+                        crop.recycle()
+                        refineNext()
                     }
-                }
-                .addOnCompleteListener {
-                    scaled.recycle()
-                    crop.recycle()
-                    refiningPanel = false
-                }
-        } catch (_: Exception) {
-            refiningPanel = false
+            } catch (_: Exception) {
+                refineNext()
+            }
         }
-    }
-
-    private fun hasHourOrDay(text: String): Boolean {
-        val value = text.lowercase().replace(Regex("\\s+"), "")
-        return containsAny(value, listOf("天", "日", "小时", "小時", "時", "时", "h"))
+        refineNext()
     }
 
     private fun containsAny(text: String, keywords: List<String>): Boolean {

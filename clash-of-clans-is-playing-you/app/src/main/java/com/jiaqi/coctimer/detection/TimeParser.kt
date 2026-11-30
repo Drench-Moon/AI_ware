@@ -60,6 +60,15 @@ object TimeParser {
         }
     }
 
+    /** 放大重读只允许补回缺失的高位单位，分钟/秒等低位必须与原读数吻合。 */
+    fun refinedLongerTimeMatches(original: Long, refined: Long): Boolean = when {
+        refined <= original -> false
+        original < 60L -> kotlin.math.abs(original - refined % 60L) <= 8L
+        original < 3_600L -> kotlin.math.abs(original - refined % 3_600L) <= 120L
+        original < 86_400L -> kotlin.math.abs(original - refined % 86_400L) <= 180L
+        else -> false
+    }
+
     private fun normalize(raw: String): String {
         val builder = StringBuilder(raw.length)
         raw.forEach { char ->

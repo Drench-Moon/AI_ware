@@ -28,6 +28,14 @@ class TimeParserTest {
     }
 
     @Test
+    fun refinedLongerTimeRequiresMatchingLowUnits() {
+        assertEquals(true, TimeParser.refinedLongerTimeMatches(3_360L, 39_360L))
+        assertEquals(true, TimeParser.refinedLongerTimeMatches(54_000L, 140_400L))
+        assertEquals(false, TimeParser.refinedLongerTimeMatches(3_360L, 39_000L))
+        assertEquals(false, TimeParser.refinedLongerTimeMatches(39_360L, 3_360L))
+    }
+
+    @Test
     fun rejectsTextWithoutTime() {
         assertNull(TimeParser.parseSeconds("建筑工人药水 10倍"))
         assertNull(TimeParser.parseSeconds("加农炮 14级"))

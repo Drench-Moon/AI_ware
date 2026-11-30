@@ -176,7 +176,13 @@ class DetectionEngine {
                 ignoredResearchTimers++
                 return@forEachIndexed
             }
-            val slot = "${(line.centerX * 12 / width.coerceAtLeast(1))}:${(line.centerY * 12 / height.coerceAtLeast(1))}"
+            val slot = if (inRightPanel && panelTitle != null) {
+                val rowHeight = (height / 16f).coerceAtLeast(1f)
+                val row = ((line.centerY - panelTitle.centerY) / rowHeight).roundToInt()
+                "panel:$row"
+            } else {
+                "${(line.centerX * 12 / width.coerceAtLeast(1))}:${(line.centerY * 12 / height.coerceAtLeast(1))}"
+            }
             val nameMatch = findName(ordered, index)
             if (nameMatch == null) {
                 ignoredNoNameTimers++
@@ -227,6 +233,15 @@ class DetectionEngine {
         var ignoredUnstableTimers = 0
         candidates.forEach { candidate ->
             val match = findMatch(available, candidate, boosts, now, accountId)
+            if (match == null && candidate.slot.startsWith("panel:") && available.any {
+                    it.accountId == accountId && it.world == candidate.world && it.kind == candidate.kind &&
+                        canonicalizeName(it.name) == candidate.name
+                }
+            ) {
+                // 行号变化且同名旧项目无法可靠对应时宁可暂缓，也不新建重复项目。
+                ignoredUnstableTimers++
+                return@forEach
+            }
             val activeBoost = BoostCalculator.activeBoost(boosts, candidate.world, candidate.kind, now, accountId)
             val predictedRaw = match?.let { predictRaw(it, now, boosts) }
             val missingHighUnits = predictedRaw != null && hasMissingHighUnits(candidate.rawSeconds, predictedRaw)
@@ -278,12 +293,17 @@ class DetectionEngine {
 
             val matchedName = match?.name?.let(::canonicalizeName)
             val manualNameLocked = match?.source?.contains("手动") == true
+            val nameBelongsToSibling = match != null && candidate.name != matchedName && oldTasks.any {
+                it.id != match.id && it.accountId == accountId && it.world == candidate.world &&
+                    it.kind == candidate.kind && it.slot.startsWith("panel:") &&
+                    canonicalizeName(it.name) == candidate.name
+            }
             var displayName = candidate.name
             var pendingName: String? = null
             var pendingNameReadings = 0
             if (matchedName != null && (!isGenericTaskName(matchedName) || manualNameLocked)) {
                 displayName = matchedName
-                if (!manualNameLocked && candidate.name != matchedName) {
+                if (!manualNameLocked && !nameBelongsToSibling && candidate.name != matchedName) {
                     pendingNameReadings = if (match.pendingName == candidate.name) {
                         match.pendingNameReadings + 1
                     } else {
@@ -297,7 +317,7 @@ class DetectionEngine {
                     }
                 }
             }
-            val nameStable = displayName == candidate.name || manualNameLocked
+            val nameStable = displayName == candidate.name || manualNameLocked || nameBelongsToSibling
             val confirmed = when {
                 match == null -> 1
                 !nameStable -> match.confirmedReadings.coerceAtLeast(1)
@@ -457,17 +477,24 @@ class DetectionEngine {
         tasks.firstOrNull {
             it.accountId == accountId && it.world == candidate.world && it.slot == candidate.slot && it.kind == candidate.kind
         }?.let { return it }
-        // 不允许跨类型按位置匹配：军队升级面板的研究项目常与旧建筑项目处于同一行位置，
-        // 跨类型匹配会把新研究当成旧建筑的异常读数而丢弃。
-        // 同名项目优先匹配并自我纠正：旧版误识别出的“兵营 3 秒”会被新读到的“兵营 11小时50分”覆盖，
-        // 避免残留任务与新的待复核项目同时存在。
-        tasks.filter {
+        // 新版面板项目只按固定行号确认身份；不再用“相近时间”跨行猜测，避免同名金矿/法师塔串行。
+        val panelNamed = tasks.filter {
             it.accountId == accountId && it.world == candidate.world && it.kind == candidate.kind &&
-                canonicalizeName(it.name) == candidate.name && !it.source.startsWith("手动添加")
-        }.minByOrNull { abs(predictRaw(it, now, boosts) - candidate.rawSeconds) }?.let { return it }
-        return tasks.filter { it.accountId == accountId && it.world == candidate.world && it.kind == candidate.kind && it.slot.isNotBlank() }
-            .minByOrNull { abs(predictRaw(it, now, boosts) - candidate.rawSeconds) }
-            ?.takeIf { abs(predictRaw(it, now, boosts) - candidate.rawSeconds) <= max(120L, candidate.rawSeconds / 5) }
+                it.slot.startsWith("panel:") && canonicalizeName(it.name) == candidate.name
+        }
+        if (panelNamed.size == 1) {
+            val old = panelNamed.single()
+            val predicted = predictRaw(old, now, boosts)
+            val consistent = abs(predicted - candidate.rawSeconds) <= max(120L, predicted / 288L) ||
+                hasMissingHighUnits(candidate.rawSeconds, predicted)
+            if (consistent) return old
+        }
+        // 仅兼容旧版像素 slot；新版首次启动会清理旧 OCR 项目，此路径不会用于新面板数据。
+        return tasks.filter {
+            it.accountId == accountId && it.world == candidate.world && it.kind == candidate.kind &&
+                !it.slot.startsWith("panel:") && canonicalizeName(it.name) == candidate.name &&
+                !it.source.startsWith("手动添加")
+        }.minByOrNull { abs(predictRaw(it, now, boosts) - candidate.rawSeconds) }
     }
 
     private fun hasMissingHighUnits(raw: Long, predicted: Long): Boolean {
@@ -525,6 +552,7 @@ class DetectionEngine {
         val trimmed = name.trim()
         return when (compact(trimmed)) {
             "伤法术", "療傷法術" -> "疗伤法术"
+            "金p", "金护", "金尸" -> "金矿"
             else -> trimmed
         }
     }
