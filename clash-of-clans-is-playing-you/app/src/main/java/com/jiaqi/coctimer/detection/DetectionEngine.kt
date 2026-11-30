@@ -256,18 +256,40 @@ class DetectionEngine {
             }
             if (activeBoost == null) rateFactor = 1
 
+            val matchedName = match?.name?.let(::canonicalizeName)
+            val manualNameLocked = match?.source?.contains("手动") == true
+            var displayName = candidate.name
+            var pendingName: String? = null
+            var pendingNameReadings = 0
+            if (matchedName != null && (!isGenericTaskName(matchedName) || manualNameLocked)) {
+                displayName = matchedName
+                if (!manualNameLocked && candidate.name != matchedName) {
+                    pendingNameReadings = if (match.pendingName == candidate.name) {
+                        match.pendingNameReadings + 1
+                    } else {
+                        1
+                    }
+                    if (pendingNameReadings >= 2) {
+                        displayName = candidate.name
+                        pendingNameReadings = 0
+                    } else {
+                        pendingName = candidate.name
+                    }
+                }
+            }
+            val nameStable = displayName == candidate.name || manualNameLocked
             val confirmed = when {
                 match == null -> 1
+                !nameStable -> match.confirmedReadings.coerceAtLeast(1)
                 consistent || activeBoost != null -> (match.confirmedReadings + 1).coerceAtMost(99)
                 else -> 1
             }
             val finishAt = BoostCalculator.estimateFinishAt(now, candidate.rawSeconds, activeBoost, semantics)
-            val matchedName = match?.name?.let(::canonicalizeName)
             updated += UpgradeTask(
                 id = match?.id ?: java.util.UUID.randomUUID().toString(),
                 world = candidate.world,
                 kind = candidate.kind,
-                name = if (matchedName != null && !isGenericTaskName(matchedName)) matchedName else candidate.name,
+                name = displayName,
                 rawRemainingSeconds = candidate.rawSeconds,
                 observedAt = now,
                 finishAt = finishAt,
@@ -278,7 +300,9 @@ class DetectionEngine {
                 rateFactor = rateFactor,
                 alarmEnabled = match?.let { it.alarmEnabled || confirmed >= 2 } ?: false,
                 accountId = accountId,
-                missingAfterFinish = 0
+                missingAfterFinish = 0,
+                pendingName = pendingName,
+                pendingNameReadings = pendingNameReadings
             )
         }
 
@@ -409,9 +433,8 @@ class DetectionEngine {
         tasks.firstOrNull {
             it.accountId == accountId && it.world == candidate.world && it.slot == candidate.slot && it.kind == candidate.kind
         }?.let { return it }
-        tasks.firstOrNull {
-            it.accountId == accountId && it.world == candidate.world && it.slot == candidate.slot && !it.source.startsWith("手动添加")
-        }?.let { return it }
+        // 不允许跨类型按位置匹配：军队升级面板的研究项目常与旧建筑项目处于同一行位置，
+        // 跨类型匹配会把新研究当成旧建筑的异常读数而丢弃。
         // 同名项目优先匹配并自我纠正：旧版误识别出的“兵营 3 秒”会被新读到的“兵营 11小时50分”覆盖，
         // 避免残留任务与新的待复核项目同时存在。
         tasks.filter {
@@ -455,13 +478,13 @@ class DetectionEngine {
                     anchor.left - line.right in -8..520 &&
                     isValidName(line)
             }
-            .minByOrNull { (_, line) -> abs(anchor.left - line.right) + abs(anchor.centerY - line.centerY) }
+            .minByOrNull { (_, line) -> abs(anchor.centerY - line.centerY) * 10 + abs(anchor.left - line.right) }
             ?.let { matched ->
                 val line = matched.value
                 NameMatch(
                     matched.index,
                     line.text.trim(),
-                    abs(anchor.left - line.right) + abs(anchor.centerY - line.centerY)
+                    abs(anchor.centerY - line.centerY) * 10 + abs(anchor.left - line.right)
                 )
             }
     }

@@ -204,7 +204,9 @@ class TimerStore(context: Context) {
                 rateFactor = item.optInt("rateFactor", 1),
                 alarmEnabled = item.optBoolean("alarmEnabled", true),
                 accountId = item.optString("accountId").ifBlank { DEFAULT_ACCOUNT_ID },
-                missingAfterFinish = item.optInt("missingAfterFinish", 0).coerceAtLeast(0)
+                missingAfterFinish = item.optInt("missingAfterFinish", 0).coerceAtLeast(0),
+                pendingName = item.optString("pendingName").takeIf { it.isNotBlank() },
+                pendingNameReadings = item.optInt("pendingNameReadings", 0).coerceAtLeast(0)
             )
         }
         return result
@@ -248,6 +250,8 @@ class TimerStore(context: Context) {
         put("alarmEnabled", task.alarmEnabled)
         put("accountId", task.accountId)
         put("missingAfterFinish", task.missingAfterFinish)
+        put("pendingName", task.pendingName ?: "")
+        put("pendingNameReadings", task.pendingNameReadings)
     }
 
     companion object {

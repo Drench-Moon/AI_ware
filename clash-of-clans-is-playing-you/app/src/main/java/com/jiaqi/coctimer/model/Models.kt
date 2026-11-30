@@ -67,5 +67,7 @@ data class UpgradeTask(
     val rateFactor: Int = 1,
     val alarmEnabled: Boolean = true,
     val accountId: String = DEFAULT_ACCOUNT_ID,
-    val missingAfterFinish: Int = 0
+    val missingAfterFinish: Int = 0,
+    val pendingName: String? = null,
+    val pendingNameReadings: Int = 0
 )

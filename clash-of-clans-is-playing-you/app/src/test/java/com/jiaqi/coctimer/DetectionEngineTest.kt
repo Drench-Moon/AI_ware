@@ -655,6 +655,71 @@ class DetectionEngineTest {
     }
 
     @Test
+    fun militaryPanelResearchGetsAlarmAfterTwoConsistentReadings() {
+        val lines = listOf(
+            OcrLine("军队升级", 2_250, 20, 2_510, 70),
+            OcrLine("狂暴法术", 1_980, 120, 2_180, 170),
+            OcrLine("4小时1分钟", 2_500, 130, 2_700, 175),
+            OcrLine("建议升级", 2_260, 215, 2_400, 260),
+            OcrLine("野猪骑士", 1_980, 285, 2_180, 330),
+            OcrLine("10小时", 2_500, 285, 2_700, 330),
+            OcrLine("其他升级", 2_260, 500, 2_400, 545),
+            OcrLine("法师", 1_980, 580, 2_100, 625),
+            OcrLine("14小时28分钟", 2_500, 580, 2_700, 625)
+        )
+        val first = engine.process(lines, 2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now)
+        assertEquals(1, first.tasks.size)
+        assertEquals("狂暴法术", first.tasks.single().name)
+        assertEquals(TaskKind.RESEARCH, first.tasks.single().kind)
+        assertEquals(14_460L, first.tasks.single().rawRemainingSeconds)
+        assertFalse(first.tasks.single().alarmEnabled)
+
+        val second = engine.process(lines, 2_832, 1_280, 1, World.HOME, first.tasks, emptyList(), now + 2_500)
+        assertEquals(1, second.tasks.size)
+        assertEquals(2, second.tasks.single().confirmedReadings)
+        assertTrue(second.tasks.single().alarmEnabled)
+    }
+
+    @Test
+    fun researchAtOldBuildingSlotIsNotDiscarded() {
+        val oldBuilding = confirmedTask("air", "防空火箭", 2_640).copy(slot = "11:1")
+        val result = engine.process(
+            listOf(
+                OcrLine("军队升级", 2_250, 20, 2_510, 70),
+                OcrLine("狂暴法术", 1_980, 120, 2_180, 170),
+                OcrLine("4小时1分钟", 2_500, 130, 2_700, 175),
+                OcrLine("建议升级", 2_260, 215, 2_400, 260)
+            ),
+            2_832, 1_280, 1, World.HOME, listOf(oldBuilding), emptyList(), now
+        )
+        assertEquals(2, result.tasks.size)
+        assertTrue(result.tasks.any { it.name == "防空火箭" && it.kind == TaskKind.BUILDING })
+        assertTrue(result.tasks.any {
+            it.name == "狂暴法术" && it.kind == TaskKind.RESEARCH && it.rawRemainingSeconds == 14_460L
+        })
+    }
+
+    @Test
+    fun confirmedWrongNameIsCorrectedOnlyAfterTwoConsistentReadings() {
+        val lines = listOf(
+            OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+            OcrLine("金矿", 1_980, 120, 2_100, 170),
+            OcrLine("3小时56分钟", 2_500, 130, 2_700, 175),
+            OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+        )
+        val old = confirmedTask("row", "法师塔", 14_160)
+        val first = engine.process(lines, 2_832, 1_280, 1, World.HOME, listOf(old), emptyList(), now)
+        assertEquals("法师塔", first.tasks.single().name)
+        assertEquals("金矿", first.tasks.single().pendingName)
+        assertEquals(1, first.tasks.single().pendingNameReadings)
+
+        val second = engine.process(lines, 2_832, 1_280, 1, World.HOME, first.tasks, emptyList(), now + 2_500)
+        assertEquals("金矿", second.tasks.single().name)
+        assertEquals(null, second.tasks.single().pendingName)
+        assertEquals(0, second.tasks.single().pendingNameReadings)
+    }
+
+    @Test
     fun sameRowWithDifferentFontBoxesIsStillDetected() {
         val result = engine.process(
             listOf(
