@@ -58,15 +58,28 @@ class ScreenCaptureService : Service() {
     private var sourceDisplayWidth = 0
     private var sourceDisplayHeight = 0
     private var processing = false
+    private var processingStartedAt = 0L
     @Volatile private var refiningPanel = false
+    private var refineStartedAt = 0L
+    private var refineGeneration = 0
+    private val refineBuffers = mutableListOf<Bitmap>()
+    private var emptyFrames = 0
+    private var scanCount = 0L
     private var stopping = false
     private var lastWorld = World.HOME
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
     private val scanRunnable = object : Runnable {
         override fun run() {
             if (stopping) return
-            scanOnce()
-            handler.postDelayed(this, SCAN_INTERVAL_MS)
+            // 无论本轮是否异常都必须继续排下一次扫描，避免“只检测一次”后彻底停摆。
+            try {
+                scanOnce()
+            } catch (error: Throwable) {
+                store.diagnostics = "实时检测异常，已自动恢复：${error.message ?: error.javaClass.simpleName}"
+            } finally {
+                handler.postDelayed(this, SCAN_INTERVAL_MS)
+            }
         }
     }
 
@@ -91,7 +104,12 @@ class ScreenCaptureService : Service() {
             floatingOverlay.refresh()
             return START_NOT_STICKY
         }
-        if (projection != null) return START_NOT_STICKY
+        if (projection != null) {
+            // 服务已被系统重新拉起或重复启动时，重新武装扫描循环，避免循环在旧实例里中断。
+            handler.removeCallbacks(scanRunnable)
+            handler.post(scanRunnable)
+            return START_NOT_STICKY
+        }
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
         val resultData = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
@@ -146,6 +164,17 @@ class ScreenCaptureService : Service() {
             return
         }
         val now = System.currentTimeMillis()
+        // 放大重读若因识别任务卡住而迟迟不结束，自动放弃本轮并恢复扫描。
+        if (refiningPanel && now - refineStartedAt > REFINE_TIMEOUT_MS) {
+            mainHandler.post {
+                abortRefine()
+                store.diagnostics = "放大重读超时，已自动恢复实时检测。"
+            }
+        }
+        if (processing && now - processingStartedAt > OCR_TIMEOUT_MS) {
+            // OCR 任务超过预期仍未回调时释放占用，下一轮继续尝试。
+            processing = false
+        }
         val gameForeground = foregroundMonitor.isGameForeground(now)
         val appWindowCapture = appWindowVisible && appWindowInMultiWindow &&
             foregroundMonitor.isGameLikelyVisibleBehindApp()
@@ -164,13 +193,30 @@ class ScreenCaptureService : Service() {
         try {
             ensureDisplay()
             val reader = imageReader ?: return
-            val image = reader.acquireLatestImage() ?: return
+            val image = reader.acquireLatestImage()
+            if (image == null) {
+                // 截图通道长时间没有新画面时给出明确提示，而不是静默停摆。
+                emptyFrames++
+                if (emptyFrames == EMPTY_FRAMES_WARNING) {
+                    store.diagnostics = "截图通道暂无新画面：请确认游戏画面未被遮挡，必要时关闭后重新开启检测。"
+                }
+                return
+            }
+            emptyFrames = 0
             val bitmap = image.use { it.toBitmap() }
             if (bitmap == null) return
             processing = true
+            processingStartedAt = now
             val input = InputImage.fromBitmap(bitmap, 0)
             recognizer.process(input)
-                .addOnSuccessListener { text -> onTextRecognized(text, bitmap) }
+                .addOnSuccessListener { text ->
+                    try {
+                        onTextRecognized(text, bitmap)
+                    } catch (error: Exception) {
+                        mainHandler.post { abortRefine() }
+                        store.diagnostics = "识别结果处理失败：${error.message ?: error.javaClass.simpleName}"
+                    }
+                }
                 .addOnFailureListener { error ->
                     store.diagnostics = "OCR 识别失败：${error.message ?: error.javaClass.simpleName}"
                 }
@@ -220,7 +266,10 @@ class ScreenCaptureService : Service() {
         store.saveDetection(result.tasks, result.boosts)
         val windowSuffix = if (appWindowVisible && appWindowInMultiWindow) " · 已排除小窗遮挡区域" else ""
         val refinedSuffix = if (refined) " · 面板放大校正" else ""
-        store.diagnostics = "账号「${store.activeAccount().name}」 · ${result.diagnostics}$windowSuffix$refinedSuffix"
+        // 每次写入都带扫描序号与时间，用户能直接看出实时检测是否还在继续。
+        scanCount++
+        val heartbeat = "【扫描 #$scanCount ${clockOf(now)}】"
+        store.diagnostics = "${heartbeat}账号「${store.activeAccount().name}」 · ${result.diagnostics}$windowSuffix$refinedSuffix"
         store.prune(now)
         val remainingTasks = store.tasks().associateBy { it.id }
         previousTasks.forEach { previous ->
@@ -264,22 +313,9 @@ class ScreenCaptureService : Service() {
             return
         }
 
-        refiningPanel = true
-        val refinedLines = lines.toMutableList()
-        var suspiciousIndex = 0
-        lateinit var refineNext: () -> Unit
-        refineNext = next@ {
-            if (suspiciousIndex >= suspicious.size) {
-                processDetectedLines(refinedLines, width, height, refined = true)
-                refiningPanel = false
-                return@next
-            }
-            val target = suspicious[suspiciousIndex++]
-            val originalSeconds = TimeParser.parseSeconds(target.text)
-            if (originalSeconds == null) {
-                refineNext()
-                return@next
-            }
+        // 原图会在本轮 OCR 完成后立刻回收，所以必须在开始异步重读前把所有待放大区域裁好。
+        val jobs = mutableListOf<RefineJob>()
+        for (target in suspicious) {
             val verticalPadding = ((target.bottom - target.top) * 0.7f).toInt() + 8
             val left = (target.left - width * 12 / 100).coerceIn(0, width - 2)
             val right = (target.right + width * 3 / 100).coerceIn(left + 2, width)
@@ -288,8 +324,42 @@ class ScreenCaptureService : Service() {
             try {
                 val crop = Bitmap.createBitmap(source, left, top, right - left, bottom - top)
                 val scaled = Bitmap.createScaledBitmap(crop, crop.width * 4, crop.height * 4, true)
-                recognizer.process(InputImage.fromBitmap(scaled, 0))
+                crop.recycle()
+                refineBuffers += scaled
+                jobs += RefineJob(target, scaled)
+            } catch (_: Exception) {
+                // 个别区域裁剪失败不影响其他行。
+            }
+        }
+        if (jobs.isEmpty()) {
+            processDetectedLines(lines, width, height)
+            return
+        }
+
+        val generation = ++refineGeneration
+        refiningPanel = true
+        refineStartedAt = System.currentTimeMillis()
+        val refinedLines = lines.toMutableList()
+        var jobIndex = 0
+        lateinit var refineNext: () -> Unit
+        refineNext = next@ {
+            if (generation != refineGeneration) return@next
+            if (jobIndex >= jobs.size) {
+                finishRefine(generation, refinedLines, width, height)
+                return@next
+            }
+            val job = jobs[jobIndex++]
+            val target = job.target
+            val originalSeconds = TimeParser.parseSeconds(target.text)
+            if (originalSeconds == null) {
+                job.scaled.recycle()
+                refineNext()
+                return@next
+            }
+            try {
+                recognizer.process(InputImage.fromBitmap(job.scaled, 0))
                     .addOnSuccessListener { refinedText ->
+                        if (generation != refineGeneration) return@addOnSuccessListener
                         val candidateText = refinedText.textBlocks
                             .flatMap { it.lines }
                             .sortedWith(compareBy({ it.boundingBox?.top ?: 0 }, { it.boundingBox?.left ?: 0 }))
@@ -308,21 +378,53 @@ class ScreenCaptureService : Service() {
                         }
                     }
                     .addOnCompleteListener {
-                        scaled.recycle()
-                        crop.recycle()
-                        refineNext()
+                        if (!job.scaled.isRecycled) job.scaled.recycle()
+                        if (generation == refineGeneration) refineNext()
                     }
             } catch (_: Exception) {
+                if (!job.scaled.isRecycled) job.scaled.recycle()
                 refineNext()
             }
         }
         refineNext()
     }
 
+    private fun finishRefine(generation: Int, lines: MutableList<OcrLine>, width: Int, height: Int) {
+        // 已被 abortRefine 作废的旧重读链直接丢弃，不能释放新链的缓冲区。
+        if (generation != refineGeneration) return
+        try {
+            processDetectedLines(lines, width, height, refined = true)
+        } catch (error: Exception) {
+            store.diagnostics = "放大校正结果处理失败：${error.message ?: error.javaClass.simpleName}"
+        } finally {
+            if (generation == refineGeneration) {
+                refiningPanel = false
+                releaseRefineBuffers()
+            }
+        }
+    }
+
+    /** 作废当前放大重读链：超时、异常或新一轮扫描启动时调用。 */
+    private fun abortRefine() {
+        refineGeneration++
+        refiningPanel = false
+        releaseRefineBuffers()
+    }
+
+    private fun releaseRefineBuffers() {
+        refineBuffers.forEach { if (!it.isRecycled) it.recycle() }
+        refineBuffers.clear()
+    }
+
+    private data class RefineJob(val target: OcrLine, val scaled: Bitmap)
+
     private fun containsAny(text: String, keywords: List<String>): Boolean {
         val value = text.lowercase().replace(Regex("\\s+"), "")
         return keywords.any { value.contains(it) }
     }
+
+    private fun clockOf(time: Long): String =
+        java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.CHINA).format(java.util.Date(time))
 
     private fun filterOwnWindow(lines: List<OcrLine>, width: Int, height: Int): List<OcrLine> {
         val blockedBounds = mutableListOf<Rect>()
@@ -412,6 +514,7 @@ class ScreenCaptureService : Service() {
     override fun onDestroy() {
         isRunning = false
         stopping = true
+        abortRefine()
         floatingOverlay.destroy()
         handler.removeCallbacksAndMessages(null)
         store.captureActive = false
@@ -469,5 +572,8 @@ class ScreenCaptureService : Service() {
         private const val CHANNEL_ID = "coc_detection_status"
         private const val NOTIFICATION_ID = 8101
         private const val SCAN_INTERVAL_MS = 3_000L
+        private const val OCR_TIMEOUT_MS = 15_000L
+        private const val REFINE_TIMEOUT_MS = 20_000L
+        private const val EMPTY_FRAMES_WARNING = 5
     }
 }
