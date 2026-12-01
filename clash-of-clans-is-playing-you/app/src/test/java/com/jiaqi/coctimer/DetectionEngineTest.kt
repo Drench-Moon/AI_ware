@@ -1,5 +1,6 @@
 package com.jiaqi.coctimer
 
+import com.jiaqi.coctimer.detection.CocNames
 import com.jiaqi.coctimer.detection.DetectionEngine
 import com.jiaqi.coctimer.detection.OcrLine
 import com.jiaqi.coctimer.model.TaskKind
@@ -985,6 +986,44 @@ class DetectionEngineTest {
             2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now
         )
         assertEquals(0, result.tasks.size)
+    }
+
+    @Test
+    fun commonOcrNameVariantsAreCorrectedByDictionary() {
+        assertEquals("训练营", CocNames.correct("训络营", false))
+        assertEquals("圣水瓶", CocNames.correct("水瓶", false))
+        assertEquals("金矿", CocNames.correct("金P", false))
+        assertEquals("防空火箭", CocNames.correct("防空火简", false))
+        assertEquals("疗伤法术", CocNames.correct("伤法术", true))
+        assertEquals("狂暴法术", CocNames.correct("狂暴法木", true))
+        // 兵种“法师”在军队面板必须保持原样，不能被纠成建筑“法师塔”。
+        assertEquals("法师", CocNames.correct("法师", true))
+        assertEquals("法师塔", CocNames.correct("法师", false))
+        // 名字差得较远时不做猜测，避免把正确名称改成别的项目。
+        assertEquals("部落都城 · 都城之巅", CocNames.correct("部落都城 · 都城之巅", null))
+        assertEquals("兽人之王", CocNames.correct("兽人之王", false))
+        assertEquals("小队训练营", CocNames.correct("小队训练营", false))
+    }
+
+    @Test
+    fun samePanelRowWithDifferentNameAndTimeDoesNotReuseOldTask() {
+        val old = UpgradeTask(
+            id = "wrong-row", world = World.HOME, kind = TaskKind.BUILDING, name = "法师塔",
+            rawRemainingSeconds = 15_000, observedAt = now, finishAt = now + 15_000_000,
+            slot = "panel:3", confirmedReadings = 3, alarmEnabled = true
+        )
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("金矿", 1_980, 280, 2_100, 325),
+                OcrLine("2小时10分钟", 2_280, 282, 2_450, 327),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 1, World.HOME, listOf(old), emptyList(), now
+        )
+        // 行号恰好重合但名称与时间都对不上，不能把新行的时间算到旧项目上。
+        assertEquals(15_000L, result.tasks.single { it.id == "wrong-row" }.rawRemainingSeconds)
+        assertEquals(7_800L, result.tasks.single { it.name == "金矿" }.rawRemainingSeconds)
     }
 
     @Test

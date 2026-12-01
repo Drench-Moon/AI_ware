@@ -192,7 +192,7 @@ class DetectionEngine {
                 ignoredNoNameTimers++
                 return@forEachIndexed
             }
-            val resolvedName = canonicalizeName(nameMatch.name)
+            val resolvedName = canonicalizeName(nameMatch.name, if (panelOpen) militaryPanelOpen else null)
             candidates += Candidate(
                 raw, world, kind, resolvedName, slot, line.centerX, line.top,
                 nameMatch.lineIndex, nameMatch.distance, degraded
@@ -485,8 +485,14 @@ class DetectionEngine {
         now: Long,
         accountId: String
     ): UpgradeTask? {
-        tasks.firstOrNull {
-            it.accountId == accountId && it.world == candidate.world && it.slot == candidate.slot && it.kind == candidate.kind
+        // 行号相同的旧项目只有在“名称一致”或“倒计时走势吻合”时才能沿用，
+        // 否则面板滚动或行号漂移会把别的建筑的时间记到旧项目上。
+        tasks.firstOrNull { old ->
+            old.accountId == accountId && old.world == candidate.world &&
+                old.slot == candidate.slot && old.kind == candidate.kind &&
+                (canonicalizeName(old.name) == candidate.name ||
+                    abs(predictRaw(old, now, boosts) - candidate.rawSeconds) <=
+                    max(120L, candidate.rawSeconds / 5))
         }?.let { return it }
         // 新版面板项目只按固定行号确认身份；不再用“相近时间”跨行猜测，避免同名金矿/法师塔串行。
         val panelNamed = tasks.filter {
@@ -559,16 +565,8 @@ class DetectionEngine {
             }
     }
 
-    private fun canonicalizeName(name: String): String {
-        val trimmed = name.trim()
-        return when (compact(trimmed)) {
-            "伤法术", "療傷法術" -> "疗伤法术"
-            "金p", "金护", "金尸" -> "金矿"
-            "训络营", "训煉營", "训煉营" -> "训练营"
-            "水瓶", "圣水并", "聖水瓶" -> "圣水瓶"
-            else -> trimmed
-        }
-    }
+    private fun canonicalizeName(name: String, militaryPanel: Boolean? = null): String =
+        CocNames.correct(name, militaryPanel)
 
     private fun isGenericTaskName(name: String): Boolean =
         name.startsWith("建筑升级 ") || name.startsWith("实验研究 ")
