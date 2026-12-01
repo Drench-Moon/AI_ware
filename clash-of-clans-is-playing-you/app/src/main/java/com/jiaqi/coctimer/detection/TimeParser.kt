@@ -8,6 +8,10 @@ object TimeParser {
         RegexOption.IGNORE_CASE
     )
     private val colonPattern = Regex("(?<!\\d)(\\d{1,3}):(\\d{1,2})(?::(\\d{1,2}))?(?!\\d)")
+    private val unitOnlyPattern = Regex(
+        "天|日|小时|小時|分钟|分鐘|秒钟|秒鐘|秒|分|m|h|s",
+        RegexOption.IGNORE_CASE
+    )
 
     fun parseSeconds(raw: String): Long? {
         val text = normalize(raw)
@@ -58,6 +62,43 @@ object TimeParser {
             minutes > 0 -> "${minutes}分 ${seconds}秒"
             else -> "${seconds}秒"
         }
+    }
+
+    /**
+     * 单位前缺少数字，例如 OCR 只读到“天 8小时”“1天 小时”，这类读数只解析出部分时间，不可信。
+     */
+    fun hasOrphanUnit(raw: String): Boolean {
+        val text = normalize(raw)
+        var last = 0
+        for (match in unitOnlyPattern.findAll(text)) {
+            if (match.range.first < last) continue
+            val before = text.substring(last, match.range.first).trim()
+            if (before.lastOrNull()?.isDigit() != true) return true
+            last = match.range.last + 1
+        }
+        return false
+    }
+
+    /** 放大重读修好了缺数字的单位，且原文本中带数字的单位-值对全部保留。 */
+    fun refinedRepairsOrphan(original: String, refined: String): Boolean {
+        if (!hasOrphanUnit(original) || hasOrphanUnit(refined)) return false
+        val refinedSeconds = parseSeconds(refined) ?: return false
+        val originalSeconds = parseSeconds(original) ?: return false
+        if (refinedSeconds < originalSeconds) return false
+        val refinedPairs = unitPattern.findAll(normalize(refined))
+            .map { (it.groupValues[1].toLongOrNull() ?: -1L) to canonicalUnit(it.groupValues[2]) }
+            .toSet()
+        return unitPattern.findAll(normalize(original)).all { match ->
+            val value = match.groupValues[1].toLongOrNull() ?: return@all false
+            refinedPairs.contains(value to canonicalUnit(match.groupValues[2]))
+        }
+    }
+
+    private fun canonicalUnit(unit: String): String = when (unit.lowercase()) {
+        "天", "日", "d" -> "d"
+        "小时", "時", "时", "h" -> "h"
+        "分钟", "分", "m" -> "m"
+        else -> "s"
     }
 
     /** 放大重读只允许补回缺失的高位单位，分钟/秒等低位必须与原读数吻合。 */

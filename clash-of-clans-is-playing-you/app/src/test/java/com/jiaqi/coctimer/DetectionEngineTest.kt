@@ -954,6 +954,60 @@ class DetectionEngineTest {
     )
 
     @Test
+    fun orphanUnitReadingKeepsConfirmedDayTimer() {
+        val old = UpgradeTask(
+            id = "town-hall", world = World.HOME, kind = TaskKind.BUILDING, name = "大本营",
+            rawRemainingSeconds = 115_200, observedAt = now, finishAt = now + 115_200_000,
+            slot = "panel:1", confirmedReadings = 3, alarmEnabled = true
+        )
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("大本营", 1_980, 300, 2_100, 345),
+                OcrLine("天 8小时", 2_010, 302, 2_200, 347),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 1, World.HOME, listOf(old), emptyList(), now
+        )
+        assertEquals(1, result.tasks.size)
+        assertEquals(115_200L, result.tasks.single().rawRemainingSeconds)
+    }
+
+    @Test
+    fun orphanUnitReadingWithoutExistingTaskCreatesNothing() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("大本营", 1_980, 300, 2_100, 345),
+                OcrLine("天 8小时", 2_010, 302, 2_200, 347),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(0, result.tasks.size)
+    }
+
+    @Test
+    fun ocrNameVariantsTrainingsAndElixirStorageAreCorrected() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("训络营", 1_980, 120, 2_150, 165),
+                OcrLine("1天 1小时", 2_280, 122, 2_450, 167),
+                OcrLine("水瓶", 1_980, 205, 2_100, 250),
+                OcrLine("10小时 41分钟", 2_280, 207, 2_450, 252),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(2, result.tasks.size)
+        val training = result.tasks.single { it.name == "训练营" }
+        assertEquals(90_000L, training.rawRemainingSeconds)
+        val storage = result.tasks.single { it.name == "圣水瓶" }
+        assertEquals(38_460L, storage.rawRemainingSeconds)
+    }
+
+    @Test
     fun completedTaskNeedsTwoConfirmedGameAbsencesBeforeRemoval() {
         val completed = UpgradeTask(
             world = World.HOME,

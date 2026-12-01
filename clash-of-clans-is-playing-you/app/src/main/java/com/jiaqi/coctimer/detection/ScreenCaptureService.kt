@@ -256,7 +256,8 @@ class ScreenCaptureService : Service() {
         val suspicious = lines.filter { line ->
             if (line.centerX < title.centerX || line.centerY >= activeBottom) return@filter false
             val seconds = TimeParser.parseSeconds(line.text) ?: return@filter false
-            seconds > 0 && unitPattern.findAll(line.text).count() == 1
+            // 只有分钟/秒等单一单位，或单位前缺数字（如“天 8小时”），都需要放大重读确认。
+            seconds > 0 && (unitPattern.findAll(line.text).count() == 1 || TimeParser.hasOrphanUnit(line.text))
         }
         if (suspicious.isEmpty()) {
             processDetectedLines(lines, width, height)
@@ -296,9 +297,12 @@ class ScreenCaptureService : Service() {
                         val refinedSeconds = TimeParser.parseSeconds(candidateText)
                         val originalUnits = unitPattern.findAll(target.text).count()
                         val refinedUnits = unitPattern.findAll(candidateText).count()
-                        if (refinedSeconds != null && refinedUnits > originalUnits &&
-                            TimeParser.refinedLongerTimeMatches(originalSeconds, refinedSeconds)
-                        ) {
+                        val acceptable = refinedSeconds != null && (
+                            (refinedUnits > originalUnits &&
+                                TimeParser.refinedLongerTimeMatches(originalSeconds, refinedSeconds)) ||
+                                TimeParser.refinedRepairsOrphan(target.text, candidateText)
+                            )
+                        if (acceptable) {
                             val position = refinedLines.indexOf(target)
                             if (position >= 0) refinedLines[position] = target.copy(text = candidateText)
                         }

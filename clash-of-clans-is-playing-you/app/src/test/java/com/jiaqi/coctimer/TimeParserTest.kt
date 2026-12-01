@@ -28,6 +28,23 @@ class TimeParserTest {
     }
 
     @Test
+    fun detectsUnitWithoutDigit() {
+        assertEquals(true, TimeParser.hasOrphanUnit("天 8小时"))
+        assertEquals(true, TimeParser.hasOrphanUnit("1天 小时"))
+        assertEquals(false, TimeParser.hasOrphanUnit("1天 8小时"))
+        assertEquals(false, TimeParser.hasOrphanUnit("8小时"))
+        assertEquals(false, TimeParser.hasOrphanUnit("10小时 41分钟"))
+    }
+
+    @Test
+    fun refinedRepairKeepsExistingUnits() {
+        assertEquals(true, TimeParser.refinedRepairsOrphan("天 8小时", "1天 8小时"))
+        assertEquals(true, TimeParser.refinedRepairsOrphan("1天 小时", "1天 1小时"))
+        assertEquals(false, TimeParser.refinedRepairsOrphan("天 8小时", "天 9小时"))
+        assertEquals(false, TimeParser.refinedRepairsOrphan("8小时", "1天 8小时"))
+    }
+
+    @Test
     fun refinedLongerTimeRequiresMatchingLowUnits() {
         assertEquals(true, TimeParser.refinedLongerTimeMatches(3_360L, 39_360L))
         assertEquals(true, TimeParser.refinedLongerTimeMatches(54_000L, 140_400L))

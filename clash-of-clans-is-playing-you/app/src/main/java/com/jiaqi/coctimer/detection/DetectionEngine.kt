@@ -39,7 +39,8 @@ class DetectionEngine {
         val centerX: Int,
         val top: Int,
         val nameLineIndex: Int,
-        val nameDistance: Int
+        val nameDistance: Int,
+        val degraded: Boolean = false
     )
 
     private data class NameMatch(
@@ -139,7 +140,10 @@ class DetectionEngine {
             if (index in usedDurationLines || isBoostText(line.text)) return@forEachIndexed
             // “1天 15小时”常被 OCR 拆成两段，左侧短片段并入右侧时间行，避免丢掉“1天”。
             if (isTimeRowFragment(ordered, index)) return@forEachIndexed
-            val raw = TimeParser.parseSeconds(mergedTimeText(ordered, index)) ?: return@forEachIndexed
+            val mergedText = mergedTimeText(ordered, index)
+            val raw = TimeParser.parseSeconds(mergedText) ?: return@forEachIndexed
+            // 单位前缺数字（如只读到“天 8小时”“1天 小时”）会只解析出部分时间。
+            val degraded = TimeParser.hasOrphanUnit(mergedText)
             if (isBattleOrEventTimer(line.text)) {
                 ignoredBattleTimers++
                 return@forEachIndexed
@@ -191,7 +195,7 @@ class DetectionEngine {
             val resolvedName = canonicalizeName(nameMatch.name)
             candidates += Candidate(
                 raw, world, kind, resolvedName, slot, line.centerX, line.top,
-                nameMatch.lineIndex, nameMatch.distance
+                nameMatch.lineIndex, nameMatch.distance, degraded
             )
         }
         val nameConflictLosers = candidates.groupBy { it.nameLineIndex }
@@ -244,10 +248,17 @@ class DetectionEngine {
             }
             val activeBoost = BoostCalculator.activeBoost(boosts, candidate.world, candidate.kind, now, accountId)
             val predictedRaw = match?.let { predictRaw(it, now, boosts) }
+            // 只有部分单位、缺少数字的读数（如“天 8小时”“1天 小时”）不可直接采信：
+            // 已有项目沿用其倒计时，没有项目则本帧不建，避免把 1天8小时 建成 8小时。
+            if (candidate.degraded && predictedRaw == null) {
+                ignoredUnstableTimers++
+                return@forEach
+            }
             val missingHighUnits = predictedRaw != null && hasMissingHighUnits(candidate.rawSeconds, predictedRaw)
-            val readingSeconds = if (missingHighUnits) predictedRaw!! else candidate.rawSeconds
+            val readingSeconds = if (missingHighUnits || candidate.degraded) predictedRaw!! else candidate.rawSeconds
             val consistent = predictedRaw != null &&
-                (missingHighUnits || abs(candidate.rawSeconds - predictedRaw) <= max(120L, predictedRaw / 288L))
+                (missingHighUnits || candidate.degraded ||
+                    abs(candidate.rawSeconds - predictedRaw) <= max(120L, predictedRaw / 288L))
             var acceptedCorrection = false
             // 已确认项目不被单帧异常覆盖；但异常读数连续两帧一致时必须允许纠正，
             // 否则初次确认的错误时间会永久锁住（例如真实 13 分钟一直被留成 2 分钟）。
@@ -553,6 +564,8 @@ class DetectionEngine {
         return when (compact(trimmed)) {
             "伤法术", "療傷法術" -> "疗伤法术"
             "金p", "金护", "金尸" -> "金矿"
+            "训络营", "训煉營", "训煉营" -> "训练营"
+            "水瓶", "圣水并", "聖水瓶" -> "圣水瓶"
             else -> trimmed
         }
     }
