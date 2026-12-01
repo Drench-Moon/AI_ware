@@ -40,7 +40,9 @@ class DetectionEngine {
         val top: Int,
         val nameLineIndex: Int,
         val nameDistance: Int,
-        val degraded: Boolean = false
+        val degraded: Boolean = false,
+        val centerY: Int = 0,
+        val lineHeight: Int = 0
     )
 
     private data class NameMatch(
@@ -188,15 +190,27 @@ class DetectionEngine {
                 "${(line.centerX * 12 / width.coerceAtLeast(1))}:${(line.centerY * 12 / height.coerceAtLeast(1))}"
             }
             val nameMatch = findName(ordered, index)
-            if (nameMatch == null) {
+            // 名称与时间被 OCR 合成一行时（如“圣水瓶3小时25分钟”），从时间前的前缀取名称。
+            val inlineName = if (nameMatch == null) nameFromTimeLine(line.text) else null
+            if (nameMatch == null && inlineName == null) {
                 ignoredNoNameTimers++
                 return@forEachIndexed
             }
-            val resolvedName = canonicalizeName(nameMatch.name, if (panelOpen) militaryPanelOpen else null)
+            val resolvedName = canonicalizeName(
+                nameMatch?.name ?: inlineName!!,
+                if (panelOpen) militaryPanelOpen else null
+            )
             candidates += Candidate(
                 raw, world, kind, resolvedName, slot, line.centerX, line.top,
-                nameMatch.lineIndex, nameMatch.distance, degraded
+                nameMatch?.lineIndex ?: -(index + 1), nameMatch?.distance ?: 10_000, degraded,
+                line.centerY, (line.bottom - line.top).coerceAtLeast(1)
             )
+        }
+        // OCR 可能把“1天”和“1小时”拆成两条互不相邻的文本，若同一名称行得到两段互补时间则合并。
+        val mergedSplit = mergeSplitTimeCandidates(candidates)
+        if (mergedSplit.size != candidates.size) {
+            candidates.clear()
+            candidates.addAll(mergedSplit)
         }
         val nameConflictLosers = candidates.groupBy { it.nameLineIndex }
             .flatMap { (_, rows) ->
@@ -591,30 +605,28 @@ class DetectionEngine {
         return value.isNotEmpty() && value.all { it.isDigit() }
     }
 
-    /** 同一行的时间常被 OCR 拆成“9小时”和“7分钟”两段；右侧还有可解析时间时，本片段并入右侧，不单独建项。 */
+    /** 同一行的时间常被 OCR 拆成“1天”“1小时”多段；只要右侧还有时间片段，本片段就并入该行，不单独建项。 */
     private fun isTimeRowFragment(lines: List<OcrLine>, index: Int): Boolean {
         val line = lines[index]
-        if (!isTimeFragment(line.text)) return false
-        val band = max(28, line.bottom - line.top + 8)
+        if (!isRowTimeFragment(line.text)) return false
         return lines.any { other ->
             other !== line &&
                 other.left > line.left &&
-                abs(other.centerY - line.centerY) <= band &&
-                other.left - line.right in -6..280 &&
-                isTimeFragment(other.text)
+                sameRow(line, other) &&
+                other.left - line.right in -6..ROW_FRAGMENT_MAX_GAP &&
+                isRowTimeFragment(other.text)
         }
     }
 
     private fun mergedTimeText(lines: List<OcrLine>, index: Int): String {
         val anchor = lines[index]
-        val band = max(28, anchor.bottom - anchor.top + 8)
         val parts = lines.withIndex()
             .filter { (otherIndex, line) ->
                 otherIndex != index &&
-                    abs(line.centerY - anchor.centerY) <= band &&
-                    anchor.left - line.right in -14..280 &&
                     line.left < anchor.left &&
-                    (isTimeFragment(line.text) || bareTimePrefix(line.text) != null)
+                    anchor.left - line.right in -14..ROW_FRAGMENT_MAX_GAP &&
+                    sameRow(anchor, line) &&
+                    (isRowTimeFragment(line.text) || bareTimePrefix(line.text) != null)
             }
             .sortedBy { it.value.left }
             .map { it.value.text.trim() }
@@ -625,15 +637,91 @@ class DetectionEngine {
             if (bare != null && combined.isEmpty() && !hasParsedTimePart) {
                 val missingUnit = missingSuperiorUnit(anchor.text)
                 if (missingUnit != null) combined += bare + missingUnit
-            } else if (isTimeFragment(part)) {
+            } else if (isRowTimeFragment(part)) {
                 combined += part
             }
         }
         combined += anchor.text.trim()
         val fixed = fixLeadingDayDigit(fixLeadingHourDigit(combined))
         if (TimeParser.parseSeconds(fixed) != null) return fixed
-        val timeOnly = parts.filter { isTimeFragment(it) } + anchor.text.trim()
+        val timeOnly = parts.filter { isRowTimeFragment(it) } + anchor.text.trim()
         return fixLeadingDayDigit(fixLeadingHourDigit(timeOnly.joinToString("")))
+    }
+
+    /** 同一行的判定：垂直方向有明显重叠，且中心差距不超过一行高度。 */
+    private fun sameRow(first: OcrLine, second: OcrLine): Boolean {
+        val firstHeight = (first.bottom - first.top).coerceAtLeast(1)
+        val secondHeight = (second.bottom - second.top).coerceAtLeast(1)
+        val overlap = min(first.bottom, second.bottom) - max(first.top, second.top)
+        return overlap * 2 >= min(firstHeight, secondHeight) &&
+            abs(first.centerY - second.centerY) <= max(24, max(firstHeight, secondHeight) / 2)
+    }
+
+    private fun isRowTimeFragment(text: String): Boolean =
+        isTimeFragment(text) || isDayLikeFragment(text)
+
+    /** “1天”被 OCR 误读成“1大/1夭/1夫/1矢”时仍按日期片段处理，后续由 TimeParser 归一。 */
+    private fun isDayLikeFragment(text: String): Boolean {
+        val value = text.trim().replace(Regex("\\s+"), "")
+        if (value.length !in 2..4) return false
+        return Regex("^[lI|丨]?\\d{1,2}[天日夭大夫矢Dd]$", RegexOption.IGNORE_CASE).matches(value)
+    }
+
+    /** 名称与时间被合成一行时，取时间之前的前缀作为名称。 */
+    private fun nameFromTimeLine(text: String): String? {
+        val timeStart = Regex(
+            "\\d{1,5}\\s*(?:天|日|d|小时|小時|時|时|h|分钟|分鐘|分|m|秒钟|秒鐘|秒|s)" +
+                "|(?<!\\d)\\d{1,3}:\\d{1,2}",
+            RegexOption.IGNORE_CASE
+        ).find(text) ?: return null
+        if (timeStart.range.first <= 0) return null
+        val prefix = text.substring(0, timeStart.range.first)
+            .trim()
+            .trim('·', '-', ':', '：', ' ')
+        if (prefix.length !in 2..14) return null
+        return prefix.takeIf { isValidName(OcrLine(it, 0, 0, 1, 1)) }
+    }
+
+    /** 同一名称行下被拆开的时间段（如“1天”+“1小时”+“25分钟”）按段相加成完整时长。 */
+    private fun mergeSplitTimeCandidates(rows: List<Candidate>): List<Candidate> {
+        if (rows.size < 2) return rows
+        val result = mutableListOf<Candidate>()
+        rows.groupBy { it.nameLineIndex to it.name }.forEach { (_, group) ->
+            if (group.size == 1) {
+                result += group[0]
+                return@forEach
+            }
+            // 只有同一视觉行内的多段文本才可能是同一条时间；不同行即使共用名称框也不能相加。
+            val clusters = mutableListOf<MutableList<Candidate>>()
+            group.sortedBy { it.centerY }.forEach { candidate ->
+                val cluster = clusters.firstOrNull { existing ->
+                    val anchor = existing.first()
+                    abs(anchor.centerY - candidate.centerY) <= max(18, anchor.lineHeight / 2)
+                }
+                if (cluster != null) cluster += candidate else clusters += mutableListOf(candidate)
+            }
+            clusters.forEach clusterLoop@ { cluster ->
+                if (cluster.size == 1) {
+                    result += cluster[0]
+                    return@clusterLoop
+                }
+                // 同一帧里完全相同的读数视为重复行，先去重再相加。
+                val distinct = mutableListOf<Long>()
+                cluster.map { it.rawSeconds }.sortedDescending().forEach { value ->
+                    if (distinct.none { abs(it - value) <= DUPLICATE_RAW_TOLERANCE_SECONDS }) distinct += value
+                }
+                val best = cluster.minByOrNull { it.nameDistance } ?: cluster[0]
+                result += if (distinct.size <= 1) {
+                    best.copy(rawSeconds = distinct.firstOrNull() ?: best.rawSeconds)
+                } else {
+                    best.copy(
+                        rawSeconds = distinct.sum().coerceAtMost(MAX_TASK_SECONDS),
+                        degraded = cluster.any { it.degraded }
+                    )
+                }
+            }
+        }
+        return result
     }
 
     /** 面板时间中孤立的前缀：10 + 56分钟、1 + 15小时、44 + 42秒。 */
@@ -677,6 +765,8 @@ class DetectionEngine {
         if (text.length !in 2..14) return false
         if (text.none { it.isLetter() }) return false
         if (text.count { it.isDigit() } >= text.length / 2) return false
+        // “圣水瓶”“建筑工人小屋”等标准建筑名含通用词，不能按关键字误删。
+        if (CocNames.isKnownName(text)) return true
         if (containsAny(text, invalidNameKeywords)) return false
         return true
     }
@@ -752,6 +842,7 @@ class DetectionEngine {
         private const val PENDING_TASK_TTL_MS = 90_000L
         private const val FINISHED_MISSING_SCANS_TO_REMOVE = 2
         private const val DUPLICATE_RAW_TOLERANCE_SECONDS = 90L
+        private const val ROW_FRAGMENT_MAX_GAP = 600
         private val CLOSE_BUTTON_TEXTS = setOf("x", "×", "✕", "✖", "关闭", "close")
     }
 }

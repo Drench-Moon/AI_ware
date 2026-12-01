@@ -1076,4 +1076,71 @@ class DetectionEngineTest {
         )
         assertTrue(secondAbsence.tasks.isEmpty())
     }
+
+    @Test
+    fun standardNamesContainingResourceWordsAreNotFiltered() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("圣水瓶", 1_980, 120, 2_100, 175),
+                OcrLine("3小时 25分钟", 2_500, 122, 2_700, 177),
+                OcrLine("建筑工人小屋", 1_980, 205, 2_250, 260),
+                OcrLine("1小时", 2_500, 207, 2_700, 262),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(
+            mapOf("圣水瓶" to 12_300L, "建筑工人小屋" to 3_600L),
+            result.tasks.associate { it.name to it.rawRemainingSeconds }
+        )
+    }
+
+    @Test
+    fun dayAndHourFragmentsFarApartAreStillCombined() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("大本营", 1_980, 520, 2_100, 575),
+                OcrLine("1天", 2_270, 522, 2_330, 572),
+                OcrLine("1小时", 2_620, 522, 2_740, 572),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(1, result.tasks.size)
+        assertEquals("大本营", result.tasks.single().name)
+        assertEquals(90_000L, result.tasks.single().rawRemainingSeconds)
+    }
+
+    @Test
+    fun misreadDayCharacterStillProducesFullDayTimer() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("大本营", 1_980, 520, 2_100, 575),
+                OcrLine("1大", 2_280, 522, 2_340, 572),
+                OcrLine("1小时", 2_400, 522, 2_520, 572),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(1, result.tasks.size)
+        assertEquals(90_000L, result.tasks.single().rawRemainingSeconds)
+    }
+
+    @Test
+    fun nameAndTimeMergedIntoOneLineIsAccepted() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("圣水瓶3小时25分钟", 1_980, 120, 2_700, 175),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(1, result.tasks.size)
+        assertEquals("圣水瓶", result.tasks.single().name)
+        assertEquals(12_300L, result.tasks.single().rawRemainingSeconds)
+    }
 }

@@ -125,6 +125,15 @@ object TimeParser {
             .replace("小時", "小时")
             .replace("分鐘", "分钟")
             .replace("秒鐘", "秒钟")
+            // “1天 1小时”中的“天”常被 OCR 读成“大/夭/夫/矢”，后面紧跟另一段时间时才纠正。
+            .replace(
+                Regex(
+                    "(?<=\\d)\\s*(夭|大|夫|矢)(?=\\s*\\d{1,3}\\s*" +
+                        "(?:天|日|d|小时|小時|時|时|h|分钟|分鐘|分|m|秒钟|秒鐘|秒|s))",
+                    RegexOption.IGNORE_CASE
+                ),
+                "天"
+            )
             .replace(Regex("[\\t\\r\\n]"), " ")
             .trim()
     }

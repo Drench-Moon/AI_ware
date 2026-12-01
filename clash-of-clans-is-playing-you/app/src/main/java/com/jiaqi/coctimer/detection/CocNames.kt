@@ -42,6 +42,16 @@ object CocNames {
     )
 
     /**
+     * 是否为字典中的标准名称。用于名称合法性判断：像“圣水瓶”“建筑工人小屋”这种
+     * 本身含“圣水/工人”等通用词的建筑名，不能因为关键字过滤被误删。
+     */
+    fun isKnownName(raw: String): Boolean {
+        val key = compact(raw.trim())
+        if (key.isEmpty()) return false
+        return explicit.containsKey(key) || buildingNames.any { it == key } || armyNames.any { it == key }
+    }
+
+    /**
      * @param militaryPanel true 表示军队升级面板，false 表示建筑与英雄面板，null 表示未知（两个字典合并）。
      */
     fun correct(raw: String, militaryPanel: Boolean?): String {
