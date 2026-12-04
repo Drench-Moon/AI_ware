@@ -170,9 +170,14 @@ class DetectionEngine {
                 }
             }
             val context = nearbyText(ordered, index, 130)
+            val researchEvidence = activeResearchEvidence ||
+                containsAny(context, listOf("正在研究", "当前研究", "研究中", "研究剩余", "researching"))
+            // “实验室/星空实验室”出现在建筑与英雄面板时是建筑升级，不能因此把整个面板都判成研究。
+            val researchOnlyPanel = researchPanelOpen && buildingPanelTitle == null && !militaryPanelOpen
             val kind = if (
-                ((militaryPanelOpen || researchPanelOpen) && (inRightPanel || researchActiveRow)) ||
-                containsAny(context, listOf("研究", "实验室", "實驗室", "research", "laboratory"))
+                (militaryPanelOpen && (inRightPanel || researchActiveRow)) ||
+                researchOnlyPanel ||
+                researchEvidence
             ) {
                 TaskKind.RESEARCH
             } else {

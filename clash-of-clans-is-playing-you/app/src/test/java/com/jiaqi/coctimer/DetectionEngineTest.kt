@@ -145,7 +145,8 @@ class DetectionEngineTest {
             2_832, 1_280, 0, World.HOME, emptyList(), emptyList(), now
         )
         assertEquals(World.BUILDER, result.tasks.single().world)
-        assertEquals(TaskKind.RESEARCH, result.tasks.single().kind)
+        // 建筑与英雄面板里的“星空实验室”是建筑升级，不是实验室研究。
+        assertEquals(TaskKind.BUILDING, result.tasks.single().kind)
     }
 
     @Test
@@ -1003,6 +1004,40 @@ class DetectionEngineTest {
         assertEquals("部落都城 · 都城之巅", CocNames.correct("部落都城 · 都城之巅", null))
         assertEquals("兽人之王", CocNames.correct("兽人之王", false))
         assertEquals("小队训练营", CocNames.correct("小队训练营", false))
+        // 英雄殿堂被读成单个“笑”字时恢复完整名称。
+        assertEquals("英雄殿堂", CocNames.correct("笑", false))
+        assertEquals("英雄殿堂", CocNames.correct("英雄圣殿", false))
+        assertEquals("英雄殿堂", CocNames.correct("英雄殴堂", false))
+    }
+
+    @Test
+    fun buildingPanelWithLabRowKeepsAllRowsAsBuildingUpgrades() {
+        val result = engine.process(
+            listOf(
+                OcrLine("建筑与英雄", 2_250, 20, 2_510, 70),
+                OcrLine("实验室", 1_980, 120, 2_100, 175),
+                OcrLine("4天 17小时", 2_500, 122, 2_700, 177),
+                OcrLine("兵营", 1_980, 205, 2_100, 260),
+                OcrLine("1天 4小时", 2_500, 207, 2_700, 262),
+                OcrLine("铁匠铺", 1_980, 290, 2_100, 345),
+                OcrLine("1天 7小时", 2_500, 292, 2_700, 347),
+                OcrLine("英雄殿堂", 1_980, 375, 2_150, 430),
+                OcrLine("2天 3小时", 2_500, 377, 2_700, 432),
+                OcrLine("建议升级", 2_260, 1_180, 2_400, 1_230)
+            ),
+            2_832, 1_280, 1, World.HOME, emptyList(), emptyList(), now
+        )
+        assertEquals(4, result.tasks.size)
+        assertTrue(result.tasks.all { it.kind == TaskKind.BUILDING })
+        assertEquals(
+            mapOf(
+                "实验室" to 406_800L,
+                "兵营" to 100_800L,
+                "铁匠铺" to 111_600L,
+                "英雄殿堂" to 183_600L
+            ),
+            result.tasks.associate { it.name to it.rawRemainingSeconds }
+        )
     }
 
     @Test
