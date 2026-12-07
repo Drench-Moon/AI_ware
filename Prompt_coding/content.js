@@ -398,9 +398,55 @@
     return out;
   }
   async function loadH(){try{return JSON.parse((await chrome.storage.local.get(HISTORY_KEY))[HISTORY_KEY]||'[]')}catch(_){return[]}}
+  function noCommentPref(){
+    const t=(settings&&settings.codePrefs)||'';
+    return !!(settings&&settings.noComments)||/不要.{0,4}注释|不加注释|无需注释|无注释|去掉注释|删除注释|注释.{0,4}(不要|删)|no\s*comments?/i.test(t);
+  }
+  // 兜底：模型不听话时，直接从生成结果里删掉注释
+  function stripComments(code,lang){
+    const s=String(code||'');
+    const py=/python|py3/i.test(lang||'');
+    let out='';
+    if(py){
+      out=s.split('\n').map(line=>{
+        let q=null,esc=false;
+        for(let i=0;i<line.length;i++){
+          const c=line[i];
+          if(esc){esc=false;continue}
+          if(c==='\\'){esc=true;continue}
+          if(q){if(c===q)q=null;continue}
+          if(c==='"'||c==="'"){q=c;continue}
+          if(c==='#')return line.slice(0,i);
+        }
+        return line;
+      }).join('\n');
+    }else{
+      let i=0,q=null,esc=false,block=false;
+      while(i<s.length){
+        const c=s[i],n=s[i+1];
+        if(block){if(c==='*'&&n==='/'){block=false;i+=2;continue}i++;continue}
+        if(esc){out+=c;esc=false;i++;continue}
+        if(q){out+=c;if(c==='\\')esc=true;else if(c===q)q=null;i++;continue}
+        if(c==='"'||c==="'"||c==='`'){q=c;out+=c;i++;continue}
+        if(c==='/'&&n==='/'){while(i<s.length&&s[i]!=='\n')i++;continue}
+        if(c==='/'&&n==='*'){block=true;i+=2;continue}
+        out+=c;i++;
+      }
+    }
+    const lines=out.split('\n').map(l=>l.replace(/[ \t]+$/,''));
+    const kept=[];
+    for(let i=0;i<lines.length;i++){
+      if(lines[i].trim()===''&&(i===0||kept[kept.length-1].trim()===''))continue;
+      kept.push(lines[i]);
+    }
+    return kept.join('\n').trim();
+  }
   function postProcess(raw, p){
     let fixedAnswer = raw;
-    if(!(p.language||'').startsWith('C++')) return fixedAnswer;
+    if(!(p.language||'').startsWith('C++')){
+      if(noCommentPref()) fixedAnswer = stripComments(fixedAnswer, p.language);
+      return fixedAnswer;
+    }
         // 用户代码偏好里要求 '\n'（且未提 endl）时，换行保留 '\n'（大量输出更快），否则统一 endl
         const prefNl = !!(settings && settings.codePrefs && /\\n/.test(settings.codePrefs) && !/endl/i.test(settings.codePrefs));
         const nlT = prefNl ? ' << "\\n"' : ' << endl';
@@ -527,6 +573,7 @@
         if(fixedAnswer !== raw){
           showToast('已自动把 printf/scanf 转成 cin/cout');
         }
+    if(noCommentPref()) fixedAnswer = stripComments(fixedAnswer, p.language);
     return fixedAnswer;
   }
   function extractCodeBlock(answer){
@@ -571,7 +618,7 @@
   function extractTitle(d){for(let i=1;i<=5;i++){const h=d.querySelector('h'+i);if(h&&tx(h))return tx(h)}return d.title}
   function extractLeetCode(){try{if(!/leetcode\.(cn|com)$/.test(location.hostname))return null;let text='';const desc=document.querySelector('[data-track-load="description_content"]');if(desc&&tx(desc).length>60)text=tx(desc);if(!text){const d=document.querySelector('div[data-cy="description-content"]');if(d&&tx(d).length>60)text=tx(d)}let sig='';const vl=document.querySelector('.monaco-editor .view-lines');if(vl)sig=(vl.innerText||'').replace(/\u00a0/g,' ').split('\n').filter(s=>s.trim()).slice(0,40).join('\n').trim();if(!text&&!sig)return null;let out=text;if(sig)out+=(out?'\n\n':'')+'【代码模板/函数签名】\n'+sig;return {title:extractTitle(document),text:out}}catch(_){return null}}
   function extract(){const lc=extractLeetCode();if(lc&&lc.text&&lc.text.length>=60)return lc;const docs=[document];document.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument && typeof f.contentDocument.createTreeWalker==='function')docs.push(f.contentDocument)}catch(_){}});let best=null,bs=0;docs.forEach(doc=>{const a=gather(doc);if(!a.length)return;const st=a.filter(x=>x.strong),wk=a.filter(x=>!x.strong);let r;if(wk.length>=2){r=wk[0].el;for(let i=1;i<wk.length;i++)r=lca(r,wk[i].el)}else if(st.length)r=st[0].el;else r=a[0].el;if(!r)return;r=expand(r);const t=tx(r);if(t.length<80)return;const ag=gather(r);let s=0,w=0;ag.forEach(x=>{if(x.strong)s++;else w++});const sc=t.length+s*50+w*30;if(sc>bs){bs=sc;best={title:extractTitle(doc),text:t}}});if(best)return best;let f=null,fl=0;document.querySelectorAll('main,article,section,[role=main],.problem,.content,.description').forEach(e=>{const t=tx(e);if(t.length>fl){fl=t.length;f=e}});if(f)return{title:extractTitle(document),text:tx(f)};return{title:document.title,text:document.body.innerText}}
-  function buildPrompt(p){const m={study:'先给「## 思路」（关键观察、算法、正确性、复杂度），再给「## 代码」（完整可提交，带中文注释），最后给「## 边界与易错点」（3~5 条）。',code:'直接给完整可提交的代码，带必要中文注释，不要解释。',hint:'只给分步提示（每步一句话），不要给完整代码。'}[p.mode]||'';const isCpp=p.language.startsWith('C++');const FN=/class\s+Solution\b|def\s+\w+\s*\(\s*self\b/.test(p.problem||'');const langRule=isCpp?(FN?`这是「函数式题目」（LeetCode 风格）。必须用 ${p.language} 标准 C++ 语法：只给出完整的 class Solution 类并保持函数签名、方法名、参数、返回类型完全不变；不要写 main 函数；不要任何 cin/cout/printf/scanf 输入输出；不要自行构造测试数据；禁止 #include <bits/stdc++.h>，通常不需要任何 #include（平台已有默认环境）。`:`必须严格遵守 ${p.language} 现代 C++ 风格：
+  function buildPrompt(p){const noCmt=noCommentPref();const m={study:'先给「## 思路」（关键观察、算法、正确性、复杂度），再给「## 代码」（完整可提交'+(noCmt?'，不要任何注释':'，带中文注释')+'），最后给「## 边界与易错点」（3~5 条）。',code:'直接给完整可提交的代码'+(noCmt?'，不要任何注释':'，带必要中文注释')+'，不要解释。',hint:'只给分步提示（每步一句话），不要给完整代码。'}[p.mode]||'';const isCpp=p.language.startsWith('C++');const FN=/class\s+Solution\b|def\s+\w+\s*\(\s*self\b/.test(p.problem||'');const langRule=isCpp?(FN?`这是「函数式题目」（LeetCode 风格）。必须用 ${p.language} 标准 C++ 语法：只给出完整的 class Solution 类并保持函数签名、方法名、参数、返回类型完全不变；不要写 main 函数；不要任何 cin/cout/printf/scanf 输入输出；不要自行构造测试数据；禁止 #include <bits/stdc++.h>，通常不需要任何 #include（平台已有默认环境）。`:`必须严格遵守 ${p.language} 现代 C++ 风格：
 
 【输入输出模板】（必须照这个写，禁止 printf/scanf/puts/gets）
 \`\`\`cpp
@@ -604,7 +651,7 @@ int main(){
     cout << fixed << setprecision(N) << x << endl;
 禁止用 printf("%.Nf", x) 这种 C 风格精度控制
 
-【换行】${(settings&&settings.codePrefs&&/\\n/.test(settings.codePrefs)&&!/endl/i.test(settings.codePrefs))?'遵循下方【用户代码偏好】，用户未另行说明的部分仍用 endl':'输出换行必须用 endl，禁止在字符串里写 "\\n" 换行'}，【大括号】if/else、for、while、do-while、switch、函数、结构体、类等所有语句块，执行体即使只有一行也必须用大括号 {} 包裹，禁止省略，方便后续修改`):(FN?`使用 ${p.language} 标准语法，只给出完整的类/函数实现（保持函数签名不变），不要 main 函数，不要读输入输出。`:`必须使用 ${p.language} 标准语法。`);const prefsLine=(settings&&settings.codePrefs&&settings.codePrefs.trim())?'\n\n【用户代码偏好】（AI 必须自主理解并严格遵守；本段与上方默认规则冲突时，以本段为准）：\n'+settings.codePrefs.trim():'';return `你是一名算法竞赛教练。请根据下面的题目，用${p.language}给出解答。\n\n${langRule}\n\n${m}\n\n要求：写完代码后必须自查一遍——逐个确认每个 #include 都被代码真正用到（没用的删掉）、没有多余变量和死代码、没有编译错误，确保提交即可通过编译；${FN?'代码只包含类定义（不要 main 函数、不要读输入输出），平台会自动调用它评测；':'代码必须能直接提交评测，用标准输入输出；'}不要读写文件，不要执行命令，不要调用工具；用 Markdown 格式回答。${prefsLine}\n\n【题目】${p.title||'(未命名)'}\n\n${p.problem}`}
+【换行】${(settings&&settings.codePrefs&&/\\n/.test(settings.codePrefs)&&!/endl/i.test(settings.codePrefs))?'遵循下方【用户代码偏好】，用户未另行说明的部分仍用 endl':'输出换行必须用 endl，禁止在字符串里写 "\\n" 换行'}，【大括号】if/else、for、while、do-while、switch、函数、结构体、类等所有语句块，执行体即使只有一行也必须用大括号 {} 包裹，禁止省略，方便后续修改`):(FN?`使用 ${p.language} 标准语法，只给出完整的类/函数实现（保持函数签名不变），不要 main 函数，不要读输入输出。`:`必须使用 ${p.language} 标准语法。`);let prefText=(settings&&settings.codePrefs?settings.codePrefs:'').trim();if(settings&&settings.noComments){prefText=(prefText?prefText+'\n':'')+'代码中不要出现任何注释（不要 //、/* */、# 注释，也不要 TODO 之类说明文字）'}const prefsLine=prefText?'\n\n【用户代码偏好｜最高优先级】（与下面任何默认要求冲突时一律以本段为准，例如下面若要求「带中文注释」，按本段执行）：\n'+prefText:'';return `你是一名算法竞赛教练。请根据下面的题目，用${p.language}给出解答。${prefsLine}\n\n${langRule}\n\n${m}\n\n要求：写完代码后必须自查一遍——逐个确认每个 #include 都被代码真正用到（没用的删掉）、没有多余变量和死代码、没有编译错误，确保提交即可通过编译；${FN?'代码只包含类定义（不要 main 函数、不要读输入输出），平台会自动调用它评测；':'代码必须能直接提交评测，用标准输入输出；'}不要读写文件，不要执行命令，不要调用工具；用 Markdown 格式回答。${prefsLine}\n\n【题目】${p.title||'(未命名)'}\n\n${p.problem}`}
 
   const $=id=>drawer.querySelector(id);
   const title=$('#ojh-title'),lang=$('#ojh-lang'),mode=$('#ojh-mode'),problem=$('#ojh-problem'),answer=$('#ojh-answer'),result=$('#ojh-result'),hint=$('#ojh-hint');
@@ -715,7 +762,7 @@ int main(){
     }catch(_){}
     return '#2563eb';
   }
-  let settings={visible:false,hotkey:{alt:true,ctrl:false,shift:false,key:'g'},toggleHotkey:{alt:true,ctrl:false,shift:false,key:'s'},copyHotkey:{alt:true,ctrl:false,shift:false,key:'c'},resetHotkey:{alt:true,ctrl:false,shift:true,key:'r'},theme:'site',codePrefs:''};
+  let settings={visible:false,hotkey:{alt:true,ctrl:false,shift:false,key:'g'},toggleHotkey:{alt:true,ctrl:false,shift:false,key:'s'},copyHotkey:{alt:true,ctrl:false,shift:false,key:'c'},resetHotkey:{alt:true,ctrl:false,shift:true,key:'r'},theme:'site',codePrefs:'',noComments:false};
   function saveSettings(){storage.set(SETTINGS_KEY,settings)}
   function hkTextOf(hk){if(hk.key==='none')return '无';return (hk.ctrl?'Ctrl+':'')+(hk.alt?'Alt+':'')+(hk.shift?'Shift+':'')+hk.key.toUpperCase()}
   function hkText(){return hkTextOf(settings.hotkey)}
@@ -862,15 +909,17 @@ int main(){
       <div class="ojh-hkhd"><span>✏ 代码偏好</span><span class="ojh-hkclose" id="ojh-prefclose">✕</span></div>
       <div class="ojh-prefbody">
         <div class="ojh-prefdesc">写下你对生成代码的偏好，AI 会自主理解并遵守；与默认规则冲突时以这里为准。默认规则：换行统一 endl、所有语句块（if/for/while/函数/结构体等）单行也加大括号。留空使用默认。</div>
+        <label style="display:flex;align-items:center;gap:6px;margin:6px 0 8px;font-size:12px;color:#0f172a;cursor:pointer"><input type="checkbox" id="ojh-nocomment" style="margin:0;cursor:pointer"> 生成代码不要任何注释（勾选后自动删除注释）</label>
         <textarea id="ojh-preftext" placeholder="例如：&#10;· 数据量大时输出换行用 '\\n'，比 endl 快（endl 每次都刷新缓冲区）&#10;· 多组数据大量输出时务必用 '\\n'&#10;· 语句块不需要加大括号（覆盖默认规则）&#10;· 不要 ios::sync_with_stdio(false)"></textarea>
         <div class="ojh-prefbtns"><button class="ojh-hkbtn" id="ojh-prefsave">保存偏好</button><button class="ojh-hkbtn" id="ojh-prefclear">清空恢复默认</button><span id="ojh-prefst" style="font-size:11px;color:#059669"></span></div>
       </div>`;
     attachOjh(prefDialog);
     placeDialog(prefDialog);makeDraggable(prefDialog);
     prefDialog.querySelector('#ojh-preftext').value=settings.codePrefs||'';
+    prefDialog.querySelector('#ojh-nocomment').checked=!!settings.noComments;
     prefDialog.querySelector('#ojh-prefclose').onclick=closePrefDialog;
-    prefDialog.querySelector('#ojh-prefsave').onclick=()=>{settings.codePrefs=prefDialog.querySelector('#ojh-preftext').value;saveSettings();prefDialog.querySelector('#ojh-prefst').textContent='✓ 已保存，下次生成生效';};
-    prefDialog.querySelector('#ojh-prefclear').onclick=()=>{prefDialog.querySelector('#ojh-preftext').value='';settings.codePrefs='';saveSettings();prefDialog.querySelector('#ojh-prefst').textContent='已清空，恢复默认规则';};
+    prefDialog.querySelector('#ojh-prefsave').onclick=()=>{settings.codePrefs=prefDialog.querySelector('#ojh-preftext').value;settings.noComments=prefDialog.querySelector('#ojh-nocomment').checked;saveSettings();prefDialog.querySelector('#ojh-prefst').textContent='✓ 已保存，下次生成生效';};
+    prefDialog.querySelector('#ojh-prefclear').onclick=()=>{prefDialog.querySelector('#ojh-preftext').value='';settings.codePrefs='';settings.noComments=false;prefDialog.querySelector('#ojh-nocomment').checked=false;saveSettings();prefDialog.querySelector('#ojh-prefst').textContent='已清空，恢复默认规则';};
     setTimeout(()=>document.addEventListener('pointerdown',function h(ev){if(prefDialog&&!prefDialog.contains(ev.target)){closePrefDialog();document.removeEventListener('pointerdown',h,true)}},true),0);
   }
   // 全色卡选择器
