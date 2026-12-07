@@ -78,7 +78,7 @@ $('save').addEventListener('click', async () => {
       s.className = 'status ok';
       s.style.cursor = 'pointer';
       s.style.textDecoration = 'underline';
-      s.onclick = () => window.open(r.info.zipUrl || 'https://github.com/Drench-Moon/AI_ware/releases/latest/download/Prompt_coding.zip', '_blank');
+      s.onclick = () => window.open(r.info.zipUrl || 'https://github.com/Drench-Moon/AI_ware/releases/download/v1.11.19/Prompt_coding.zip', '_blank');
     }
   } catch (_) {}
 })();

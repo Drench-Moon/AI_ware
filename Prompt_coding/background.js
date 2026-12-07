@@ -115,9 +115,40 @@ const MANIFEST_SOURCES = [
   'https://fastly.jsdelivr.net/gh/Drench-Moon/AI_ware@main/Prompt_coding/manifest.json',
   'https://raw.githubusercontent.com/Drench-Moon/AI_ware/main/Prompt_coding/manifest.json',
 ];
-const API_LATEST = 'https://api.github.com/repos/Drench-Moon/AI_ware/releases/latest';
-const RELEASE_URL = 'https://github.com/Drench-Moon/AI_ware/releases/latest';
-const RELEASE_ZIP = 'https://github.com/Drench-Moon/AI_ware/releases/latest/download/Prompt_coding.zip';
+const API_RELEASES = 'https://api.github.com/repos/Drench-Moon/AI_ware/releases?per_page=30';
+const RELEASE_TAG_FALLBACK = 'v1.11.19';
+const FALLBACK_URL = 'https://github.com/Drench-Moon/AI_ware/releases/tag/' + RELEASE_TAG_FALLBACK;
+const FALLBACK_ZIP = 'https://github.com/Drench-Moon/AI_ware/releases/download/' + RELEASE_TAG_FALLBACK + '/Prompt_coding.zip';
+
+/* 仓库里还放着其它项目（如 game-plays-you），/releases/latest 会指向它们的最新 release。
+   因此这里只认 tag 形如 v1.2.3 且带 Prompt_coding.zip 资产的扩展版本。 */
+let _relCache = { at: 0, url: FALLBACK_URL, zip: FALLBACK_ZIP };
+async function resolveRelease() {
+  const now = Date.now();
+  if (now - _relCache.at < 10 * 60 * 1000) return _relCache;
+  try {
+    const resp = await fetch(API_RELEASES + '&t=' + now, {
+      cache: 'no-store',
+      headers: { 'Accept': 'application/vnd.github+json' },
+    });
+    if (resp.ok) {
+      const list = await resp.json();
+      const ok = (list || []).filter(r => r && /^v\d+\.\d+\.\d+$/.test(r.tag_name || ''));
+      const hit = ok.find(r => (r.assets || []).some(a => a.name === 'Prompt_coding.zip')) || ok[0];
+      if (hit) {
+        const asset = (hit.assets || []).find(a => a.name === 'Prompt_coding.zip');
+        _relCache = {
+          at: now,
+          url: hit.html_url,
+          zip: asset ? asset.browser_download_url
+            : 'https://github.com/Drench-Moon/AI_ware/releases/download/' + hit.tag_name + '/Prompt_coding.zip',
+        };
+        return _relCache;
+      }
+    }
+  } catch (_) {}
+  return _relCache;
+}
 
 function cmpVer(a, b) {
   const pa = String(a).split('.').map(n => parseInt(n, 10) || 0);
@@ -156,12 +187,14 @@ async function checkForUpdate() {
     const remoteVersion = await fetchRemoteVersion();
     if (!remoteVersion) return null;
     const local = chrome.runtime.getManifest().version;
+    const hasUpdate = cmpVer(remoteVersion, local) > 0;
+    const rel = hasUpdate ? await resolveRelease() : _relCache;
     const info = {
       local,
       latest: remoteVersion,
-      hasUpdate: cmpVer(remoteVersion, local) > 0,
-      url: RELEASE_URL,
-      zipUrl: RELEASE_ZIP,
+      hasUpdate,
+      url: rel.url,
+      zipUrl: rel.zip,
       checkedAt: Date.now(),
     };
     await chrome.storage.local.set({ [UPDATE_KEY]: info });

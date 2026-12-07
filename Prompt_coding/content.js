@@ -238,7 +238,7 @@
         const b=document.createElement('div');
         b.id='ojh-update-banner';
         b.innerHTML='<span>🎉 新版本 v'+esc(info.latest)+' 已发布（当前 v'+esc(info.local)+'）</span><span class="ojh-up-btn">点此更新</span>';
-        b.onclick=()=>window.open(info.url||'https://github.com/Drench-Moon/AI_ware/releases/latest','_blank');
+        b.onclick=()=>window.open(info.url||'https://github.com/Drench-Moon/AI_ware/releases/tag/v1.11.19','_blank');
         drawer.insertBefore(b,drawer.firstChild);
       });
     }catch(_){}
