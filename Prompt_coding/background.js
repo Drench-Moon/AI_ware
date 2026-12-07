@@ -111,14 +111,14 @@ const UPDATE_KEY = 'ojh_update_info';
 /* 多源兜底：部分网络/加速器会把 raw.githubusercontent.com 解析到本机回环地址，
    Chrome 的私有网络访问限制会直接拦掉，所以优先走 CDN 镜像 */
 const MANIFEST_SOURCES = [
-  'https://cdn.jsdelivr.net/gh/Drench-Moon/AI_ware@main/Prompt_coding/manifest.json',
-  'https://fastly.jsdelivr.net/gh/Drench-Moon/AI_ware@main/Prompt_coding/manifest.json',
-  'https://raw.githubusercontent.com/Drench-Moon/AI_ware/main/Prompt_coding/manifest.json',
+  'https://cdn.jsdelivr.net/gh/Drench-Moon/OJ_helper@main/manifest.json',
+  'https://fastly.jsdelivr.net/gh/Drench-Moon/OJ_helper@main/manifest.json',
+  'https://raw.githubusercontent.com/Drench-Moon/OJ_helper/main/manifest.json',
 ];
-const API_RELEASES = 'https://api.github.com/repos/Drench-Moon/AI_ware/releases?per_page=30';
-const RELEASE_TAG_FALLBACK = 'v1.11.19';
-const FALLBACK_URL = 'https://github.com/Drench-Moon/AI_ware/releases/tag/' + RELEASE_TAG_FALLBACK;
-const FALLBACK_ZIP = 'https://github.com/Drench-Moon/AI_ware/releases/download/' + RELEASE_TAG_FALLBACK + '/Prompt_coding.zip';
+const API_RELEASES = 'https://api.github.com/repos/Drench-Moon/OJ_helper/releases?per_page=30';
+const RELEASE_TAG_FALLBACK = 'v1.11.21';
+const FALLBACK_URL = 'https://github.com/Drench-Moon/OJ_helper/releases/tag/' + RELEASE_TAG_FALLBACK;
+const FALLBACK_ZIP = 'https://github.com/Drench-Moon/OJ_helper/releases/download/' + RELEASE_TAG_FALLBACK + '/Prompt_coding.zip';
 
 /* 仓库里还放着其它项目（如 game-plays-you），/releases/latest 会指向它们的最新 release。
    因此这里只认 tag 形如 v1.2.3 且带 Prompt_coding.zip 资产的扩展版本。 */
