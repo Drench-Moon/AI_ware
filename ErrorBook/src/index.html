@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data: http: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self' http: https:;">
+  <title>有刷一道题的时间我都刷两道题了！</title>
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/themes.css">
+</head>
+<body data-theme="mint" data-subtheme="mint-geo" data-star="theme" data-anim="full">
+  <div id="bg-layer" aria-hidden="true"></div>
+
+  <div id="app" class="app-loading">
+    <header id="titlebar">
+      <div class="tb-brand">
+        <div class="tb-mark">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l2.4 5.2L20 9l-4 4 1 6-5-2.8L7 19l1-6-4-4 5.6-.8z"/>
+            <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/>
+          </svg>
+        </div>
+        <div class="tb-title" id="tb-title" data-text="有刷一道题的时间我都刷两道题了！">有刷一道题的时间我都刷两道题了！</div>
+        <div class="tb-sub">MATH ERROR BOOK</div>
+      </div>
+      <div class="tb-controls">
+        <button class="tb-btn" id="theme-quick" title="快速切换主题" aria-label="快速切换主题">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none" opacity=".5"/>
+            <circle cx="12" cy="12" r="2.2"/>
+          </svg>
+        </button>
+        <button class="tb-btn" id="win-min" title="最小化" aria-label="最小化">
+          <svg viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        </button>
+        <button class="tb-btn" id="win-max" title="最大化" aria-label="最大化">
+          <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2.4" y="2.4" width="7.2" height="7.2" rx="1"/></svg>
+        </button>
+        <button class="tb-btn close" id="win-close" title="关闭" aria-label="关闭">
+          <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2.4 2.4l7.2 7.2M9.6 2.4L2.4 9.6"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div id="shell">
+      <aside id="sidebar">
+        <div class="side-brand">
+          <div class="side-logo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 19V6.5A2.5 2.5 0 0 1 6.5 4H20v13H6.5A2.5 2.5 0 0 0 4 19z"/>
+              <path d="M4 19a2 2 0 0 0 2 2h14"/>
+              <path d="M8.5 8h7M8.5 11.5h4.5"/>
+            </svg>
+          </div>
+          <div class="side-brand-text">
+            <strong>有刷一道题的时间<br>我都刷两道题了！</strong>
+            <span>ERROR ATLAS</span>
+          </div>
+        </div>
+
+        <div class="book-switch" id="book-switch">
+          <button class="book-btn active" data-book="gs"><span>高数</span></button>
+          <button class="book-btn" data-book="xd"><span>线代</span></button>
+        </div>
+
+        <nav class="nav-list" id="nav-list">
+          <button class="nav-item active" data-page="list">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+            <span class="nav-label">错题本</span><span class="nav-key">L</span>
+          </button>
+          <button class="nav-item" data-page="mea">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><path d="M12 9v4M12 16.2v.2"/></svg>
+            <span class="nav-label">MEA</span><span class="nav-key">M</span>
+          </button>
+          <button class="nav-item" data-page="review">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/><path d="M12 8v4l3 2"/></svg>
+            <span class="nav-label">复习</span><span class="nav-key">R</span>
+          </button>
+          <button class="nav-item" data-page="search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+            <span class="nav-label">搜索</span><span class="nav-key">/</span>
+          </button>
+          <button class="nav-item" data-page="stats">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+            <span class="nav-label">统计</span><span class="nav-key">T</span>
+          </button>
+          <button class="nav-item" data-page="calendar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></svg>
+            <span class="nav-label">日历</span><span class="nav-key">C</span>
+          </button>
+          <button class="nav-item" data-page="trash">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>
+            <span class="nav-label">最近删除</span><span class="nav-key">D</span>
+          </button>
+        </nav>
+
+        <div class="side-spacer"></div>
+        <div class="side-bottom">
+          <button class="nav-item" id="sync-btn" title="登录与同步">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A5.5 5.5 0 0 1 17 7.6 4.2 4.2 0 0 1 17.6 18z"/><path d="M12 10.5v5M9.8 12.7L12 10.5l2.2 2.2"/></svg>
+            <span class="nav-label">登录</span>
+            <span class="sync-dot off" id="sync-dot"></span>
+          </button>
+          <button class="nav-item" data-page="settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2.1-1.2L14 3h-4l-.4 2.6a7 7 0 0 0-2.1 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2.1 1.2L10 21h4l.4-2.6a7 7 0 0 0 2.1-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></svg>
+            <span class="nav-label">设置</span><span class="nav-key">S</span>
+          </button>
+          <button class="nav-item collapse-btn" id="collapse-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+            <span class="nav-label collapse-label">收起侧栏</span>
+          </button>
+        </div>
+      </aside>
+
+      <div id="workspace">
+        <div id="page-container"></div>
+        <aside id="dock">
+          <div class="dock-resizer" id="dock-resizer"></div>
+          <div class="dock-tabs">
+            <button class="dock-tab" data-dock="answer"><span>答案</span><kbd>A</kbd></button>
+            <button class="dock-tab" data-dock="notes"><span>笔记</span><kbd>N</kbd></button>
+            <div class="dock-spacer"></div>
+            <button class="dock-close" id="dock-close" title="关闭侧栏">×</button>
+          </div>
+          <div class="dock-body">
+            <section class="dock-panel" id="dock-answer"></section>
+            <section class="dock-panel" id="dock-notes"></section>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <div id="formula-pad" class="hidden">
+    <div class="fp-head" id="fp-head">
+      <div class="fp-dots"><i></i><i></i><i></i></div>
+      <div>
+        <div class="fp-title">数学公式键盘</div>
+        <div class="fp-sub">点击插入到光标处</div>
+      </div>
+      <div class="spacer"></div>
+      <button class="icon-btn" id="fp-close" title="关闭">×</button>
+    </div>
+    <div class="fp-tabs" id="fp-tabs">
+      <button class="fp-tab active" data-tab="common">常用</button>
+      <button class="fp-tab" data-tab="scripts">上下标</button>
+      <button class="fp-tab" data-tab="greek">希腊字母</button>
+      <button class="fp-tab" data-tab="matrix">矩阵</button>
+      <button class="fp-tab" data-tab="set">集合 · 组合</button>
+    </div>
+    <div class="fp-body" id="fp-body"></div>
+    <div class="fp-foot">
+      <span>提示：分数内可正常打空格；← / → 可移出分数</span>
+      <span style="flex:1"></span>
+      <span>可直接输入 \[[M.12]] / \[[Q.3]]</span>
+    </div>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-root"></div>
+  <div id="particle-root"></div>
+
+  <div id="auth-screen" class="auth-screen hidden">
+    <div class="auth-card">
+      <div class="auth-head">
+        <div class="auth-logo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A5.5 5.5 0 0 1 17 7.6 4.2 4.2 0 0 1 17.6 18z"/><path d="M12 10.5v5M9.8 12.7L12 10.5l2.2 2.2"/></svg>
+        </div>
+        <div class="auth-title">
+          <h2>账号同步</h2>
+          <p>手机录入 · 电脑归档 · 有网自动同步</p>
+        </div>
+        <button class="icon-btn" id="auth-close" title="关闭">×</button>
+      </div>
+
+      <div class="auth-tabs" id="auth-tabs">
+        <button class="active" data-auth-tab="login" type="button">登录</button>
+        <button data-auth-tab="register" type="button">创建账号</button>
+      </div>
+
+      <form id="auth-form" autocomplete="on">
+        <label class="auth-field">
+          <span>电脑端地址</span>
+          <input class="input" id="auth-server" type="text" placeholder="例如 192.168.1.10:8787" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </label>
+        <label class="auth-field">
+          <span>用户名</span>
+          <input class="input" id="auth-username" type="text" placeholder="手机和电脑用同一个用户名" autocomplete="username">
+        </label>
+        <label class="auth-field">
+          <span>密码</span>
+          <div class="auth-password-wrap">
+            <input class="input" id="auth-password" type="password" placeholder="至少 8 位，含大写、小写字母和数字" autocomplete="current-password">
+            <button class="auth-eye" type="button" data-password-eye="auth-password" aria-label="显示密码" title="显示密码">
+              <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.6"/></svg>
+              <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 6.2A10.7 10.7 0 0 1 12 6c6 0 9.5 6 9.5 6a17 17 0 0 1-3 3.6M6.1 6.4A17.6 17.6 0 0 0 2.5 12s3.5 6 9.5 6c1.5 0 2.8-.4 4-1"/></svg>
+            </button>
+          </div>
+        </label>
+        <label class="auth-field hidden" id="auth-confirm-wrap">
+          <span>再输一次密码</span>
+          <div class="auth-password-wrap">
+            <input class="input" id="auth-confirm" type="password" placeholder="两次密码要一致" autocomplete="new-password">
+            <button class="auth-eye" type="button" data-password-eye="auth-confirm" aria-label="显示密码" title="显示密码">
+              <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.6"/></svg>
+              <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 6.2A10.7 10.7 0 0 1 12 6c6 0 9.5 6 9.5 6a17 17 0 0 1-3 3.6M6.1 6.4A17.6 17.6 0 0 0 2.5 12s3.5 6 9.5 6c1.5 0 2.8-.4 4-1"/></svg>
+            </button>
+          </div>
+        </label>
+        <label class="auth-field hidden" id="auth-invite-wrap">
+          <span>邀请码（电脑端已创建账号时填写）</span>
+          <input class="input" id="auth-invite" type="text" inputmode="numeric" placeholder="电脑端登录页会显示" autocomplete="off">
+        </label>
+        <div class="auth-error" id="auth-error"></div>
+        <button class="btn btn-primary auth-submit" id="auth-submit" type="submit">登录</button>
+        <button class="btn btn-ghost auth-offline" id="auth-offline" type="button">暂不登录，仅本机使用</button>
+      </form>
+
+      <div id="auth-account" class="hidden">
+        <div class="auth-account-row"><span>账号</span><b id="auth-account-name">未登录</b></div>
+        <div class="auth-account-row"><span>电脑端</span><b id="auth-account-server"></b></div>
+        <div class="auth-last" id="auth-last-sync"></div>
+        <div class="auth-account-actions">
+          <button class="btn btn-primary" id="auth-sync-now" type="button">立即同步</button>
+          <button class="btn" id="auth-logout" type="button">退出登录</button>
+        </div>
+      </div>
+
+      <div class="auth-status" id="auth-status">正在检测电脑端同步服务…</div>
+      <div class="auth-addresses" id="auth-addresses"></div>
+      <div class="auth-hint" id="auth-hint">手机和电脑用同一个账号登录，录入的题目会自动同步。</div>
+      <button class="auth-refresh" id="auth-refresh" type="button">重新检测连接</button>
+      <button class="auth-refresh desktop-only" id="auth-admin-link" type="button">管理员面板（仅电脑本机）</button>
+    </div>
+  </div>
+
+  <div id="admin-screen" class="auth-screen admin-screen hidden">
+    <div class="auth-card admin-card">
+      <div class="auth-head">
+        <div class="auth-logo admin-logo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z"/><path d="M9.5 12l1.8 1.8 3.4-3.6"/></svg>
+        </div>
+        <div class="auth-title">
+          <h2>管理员面板</h2>
+          <p>仅电脑本机 · 可重置密码，不能查看原密码</p>
+        </div>
+        <button class="icon-btn" id="admin-close" title="关闭">×</button>
+      </div>
+
+      <div id="admin-gate">
+        <div class="auth-status" id="admin-gate-status">正在检查管理员密码…</div>
+        <form id="admin-setup-form" class="hidden">
+          <label class="auth-field">
+            <span>第一次使用，设置管理员密码</span>
+            <div class="auth-password-wrap">
+              <input class="input" id="admin-setup-password" type="password" placeholder="至少 8 位，含大写、小写字母和数字" autocomplete="new-password">
+              <button class="auth-eye" type="button" data-password-eye="admin-setup-password" aria-label="显示密码" title="显示密码">
+                <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.6"/></svg>
+                <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 6.2A10.7 10.7 0 0 1 12 6c6 0 9.5 6 9.5 6a17 17 0 0 1-3 3.6M6.1 6.4A17.6 17.6 0 0 0 2.5 12s3.5 6 9.5 6c1.5 0 2.8-.4 4-1"/></svg>
+              </button>
+            </div>
+          </label>
+          <label class="auth-field">
+            <span>再输一次管理员密码</span>
+            <div class="auth-password-wrap">
+              <input class="input" id="admin-setup-confirm" type="password" placeholder="两次密码要一致" autocomplete="new-password">
+              <button class="auth-eye" type="button" data-password-eye="admin-setup-confirm" aria-label="显示密码" title="显示密码">
+                <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.6"/></svg>
+                <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 6.2A10.7 10.7 0 0 1 12 6c6 0 9.5 6 9.5 6a17 17 0 0 1-3 3.6M6.1 6.4A17.6 17.6 0 0 0 2.5 12s3.5 6 9.5 6c1.5 0 2.8-.4 4-1"/></svg>
+              </button>
+            </div>
+          </label>
+          <div class="auth-error" id="admin-setup-error"></div>
+          <button class="btn btn-primary" id="admin-setup-submit" type="submit" style="width:100%">设置并进入</button>
+        </form>
+
+        <form id="admin-login-form" class="hidden">
+          <label class="auth-field">
+            <span>管理员密码</span>
+            <div class="auth-password-wrap">
+              <input class="input" id="admin-login-password" type="password" placeholder="输入管理员密码" autocomplete="current-password">
+              <button class="auth-eye" type="button" data-password-eye="admin-login-password" aria-label="显示密码" title="显示密码">
+                <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.6"/></svg>
+                <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 6.2A10.7 10.7 0 0 1 12 6c6 0 9.5 6 9.5 6a17 17 0 0 1-3 3.6M6.1 6.4A17.6 17.6 0 0 0 2.5 12s3.5 6 9.5 6c1.5 0 2.8-.4 4-1"/></svg>
+              </button>
+            </div>
+          </label>
+          <div class="auth-error" id="admin-login-error"></div>
+          <button class="btn btn-primary" id="admin-login-submit" type="submit" style="width:100%">解锁管理员面板</button>
+        </form>
+      </div>
+
+      <div id="admin-main" class="hidden">
+        <div class="admin-toolbar">
+          <span id="admin-count">共 0 个账号</span>
+          <span style="flex:1"></span>
+          <button class="btn btn-sm" id="admin-refresh" type="button">刷新</button>
+        </div>
+        <div id="admin-list" class="admin-list"></div>
+        <div class="admin-note">密码以 scrypt 哈希保存，这里无法查看原密码。需要进入某个账号时，重置一个新密码即可；重置后该账号的所有手机/电脑需要重新登录。</div>
+        <button class="auth-refresh" id="admin-lock" type="button">锁定并退出管理员面板</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="splash">
+    <div class="splash-drag"></div>
+    <div class="splash-fog f1"></div>
+    <div class="splash-fog f2"></div>
+    <div class="splash-eye"></div>
+    <div class="splash-inner">
+      <div class="splash-kicker">CONTENT WARNING · 数学错题档案</div>
+      <h1 class="splash-title">有刷一道题的时间<br><span class="red">我都刷两道题了！</span></h1>
+      <div class="splash-sub">MATH ERROR NOTEBOOK · 高数 / 线代</div>
+      <div class="warning-card">
+        <div class="warning-label">观看前请阅读</div>
+        <p class="warning-text">本内容可能包含<strong>恐怖、惊悚、血腥画面</strong>，可能引起不适，成年大学生请在辅导员陪同下观看，如体验过程中出现<strong>头晕、恶心、身体发抖</strong>等任何状况，请立刻停止体验并寻求帮助。（有心脏病、癫痫、幻听、幻视的患者不宜体验）</p>
+      </div>
+      <div class="splash-actions">
+        <span class="splash-status" id="splash-status">正在载入错题档案…</span>
+        <button class="splash-btn" id="splash-btn" disabled>载入中…</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/mobile-bridge.js"></script>
+  <script src="js/state.js"></script>
+  <script src="js/effects.js"></script>
+  <script src="js/backgrounds.js"></script>
+  <script src="js/editor.js"></script>
+  <script src="js/pages.js"></script>
+  <script src="js/sync.js"></script>
+  <script src="js/admin.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "appId": "com.mathereabook.app",
+  "appName": "一天天光会看你那破抖音是吗",
+  "webDir": "src",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#f2fbf7"
+  }
+}

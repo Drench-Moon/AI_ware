@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">一天天光会看你那破抖音是吗</string>
+    <string name="title_activity_main">一天天光会看你那破抖音是吗</string>
+    <string name="package_name">com.mathereabook.app</string>
+    <string name="custom_url_scheme">com.mathereabook.app</string>
+</resources>

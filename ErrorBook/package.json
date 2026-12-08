@@ -1,0 +1,22 @@
+{
+  "name": "math-error-book",
+  "productName": "有刷一道题的时间我都刷两道题了！",
+  "version": "1.0.0",
+  "description": "高数与线性代数错题本 · 有刷一道题的时间我都刷两道题了！",
+  "main": "main.js",
+  "author": "Jiaqi Li",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "package": "electron-packager . MathErrorBook --platform=win32 --arch=x64 --out=release --overwrite --prune=true --icon=assets/icon.ico --ignore=^/data --ignore=^/data-capture --ignore=^/data-package-test --ignore=^/shots --ignore=^/release --ignore=^/ollama --ignore=^/ollama-models --ignore=^/tools/ocr-test.png --ignore=^/tools/make-icon.ps1 --ignore=^/tools/make-ico.js --ignore=^/assets/png --ignore=^/android",
+    "mobile:sync": "cap sync android",
+    "mobile:apk": "cd android && gradlew.bat assembleDebug"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/cli": "^6.2.0",
+    "@capacitor/core": "^6.2.0",
+    "@electron/packager": "^18.3.6",
+    "electron": "^33.4.11"
+  }
+}

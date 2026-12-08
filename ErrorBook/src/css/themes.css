@@ -1,0 +1,678 @@
+/* ================= theme tokens ================= */
+body[data-theme="mint"] {
+  --bg: #f2fbf7;
+  --panel: #ffffff;
+  --panel-2: #f7fcfa;
+  --line: #e1ece7;
+  --ink: #17201d;
+  --ink-soft: #52605b;
+  --ink-faint: #8a9691;
+  --primary: #2fc1a3;
+  --accent: #1fa98d;
+  --primary-2: #ffd93d;
+  --primary-ink: #ffffff;
+  --mea: #c93a3a;
+  --note: #2f6fbf;
+  --shadow: 0 14px 40px rgba(31, 92, 78, .12);
+  --shadow-soft: 0 6px 18px rgba(31, 92, 78, .09);
+}
+body[data-theme="dark"] {
+  --bg: #0a0b0e;
+  --panel: #14161b;
+  --panel-2: #191c22;
+  --line: #2b2f37;
+  --ink: #e9e6e1;
+  --ink-soft: #adaeac;
+  --ink-faint: #74767c;
+  --primary: #a9c97a;
+  --accent: #6f8f4a;
+  --primary-2: #b3303a;
+  --primary-ink: #101208;
+  --mea: #ff6b6b;
+  --note: #82b7ff;
+  --shadow: 0 16px 44px rgba(0, 0, 0, .55);
+  --shadow-soft: 0 8px 22px rgba(0, 0, 0, .45);
+}
+body[data-theme="dark"][data-subtheme="dark-moon"] {
+  --primary: #d95b5b;
+  --accent: #8f2f37;
+  --primary-2: #f0a04b;
+}
+body[data-theme="dark"][data-subtheme="dark-hospital"] {
+  --primary: #6fd3e0;
+  --accent: #2b7f92;
+  --primary-2: #d9e6e8;
+}
+body[data-theme="dark"][data-subtheme="dark-abyss"] {
+  --primary: #a78bfa;
+  --accent: #5b3fa8;
+  --primary-2: #2dd4bf;
+}
+body[data-theme="medieval"] {
+  --bg: #efe2c4;
+  --panel: #fbf3e1;
+  --panel-2: #f6ecd6;
+  --line: #ddc9a1;
+  --ink: #3a2a18;
+  --ink-soft: #6e583b;
+  --ink-faint: #9a835f;
+  --primary: #8a5a2b;
+  --accent: #6f4a2c;
+  --primary-2: #c9a227;
+  --primary-ink: #fff8e8;
+  --mea: #a32626;
+  --note: #2a5f9e;
+  --shadow: 0 14px 40px rgba(80, 52, 18, .18);
+  --shadow-soft: 0 6px 18px rgba(80, 52, 18, .13);
+}
+body[data-theme="medieval"][data-subtheme="medieval-knight"] {
+  --primary: #7a2e2e;
+  --accent: #4d1d1d;
+  --primary-2: #c9a227;
+}
+body[data-theme="medieval"][data-subtheme="medieval-alchemy"] {
+  --primary: #5b3b8a;
+  --accent: #3d2761;
+  --primary-2: #c9a227;
+}
+body[data-theme="cyber"] {
+  --bg: #06070f;
+  --panel: #0d1020;
+  --panel-2: #11152a;
+  --line: #242c4c;
+  --ink: #e6fbff;
+  --ink-soft: #9db4c9;
+  --ink-faint: #61748c;
+  --primary: #00e5ff;
+  --accent: #00a8c9;
+  --primary-2: #ff2bd6;
+  --primary-ink: #001318;
+  --mea: #ff5c8a;
+  --note: #6fd9ff;
+  --shadow: 0 16px 48px rgba(0, 0, 0, .6);
+  --shadow-soft: 0 8px 24px rgba(0, 0, 0, .45);
+}
+body[data-theme="cyber"][data-subtheme="cyber-mecha"] {
+  --primary: #35f0a0;
+  --accent: #0f9f6e;
+  --primary-2: #ffb020;
+}
+
+body[data-star="theme"] { --star-color: var(--primary); }
+body[data-star="red"] { --star-color: #e5484d; }
+body[data-star="gold"] { --star-color: #e0a800; }
+
+body[data-theme="dark"] .tb-mark,
+body[data-theme="cyber"] .tb-mark { box-shadow: 0 0 18px color-mix(in srgb, var(--primary) 45%, transparent); }
+body[data-theme="dark"] .q-card,
+body[data-theme="cyber"] .q-card,
+body[data-theme="dark"] .block-card,
+body[data-theme="cyber"] .block-card { background: color-mix(in srgb, var(--panel) 86%, transparent); }
+body[data-theme="dark"] .q-stem-preview,
+body[data-theme="cyber"] .q-stem-preview { color: var(--ink); }
+
+/* ================= background scenes ================= */
+.scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity .6s var(--ease);
+}
+.scene svg { position: absolute; overflow: visible; }
+
+/* ----- mint: floating geometry ----- */
+.scene-mint { background: radial-gradient(circle at 12% 8%, rgba(47,193,163,.10), transparent 38%), radial-gradient(circle at 86% 78%, rgba(255,217,61,.12), transparent 40%); }
+.scene-mint .geo {
+  position: absolute;
+  opacity: .42;
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--primary) 35%, transparent);
+  animation: geoFloat var(--dur, 16s) ease-in-out infinite alternate;
+  will-change: transform;
+}
+.scene-mint .geo.circle { border-radius: 50%; }
+.scene-mint .geo.square { border-radius: 22%; }
+.scene-mint .geo.tri {
+  background: color-mix(in srgb, var(--primary-2) 24%, transparent);
+  border: 0;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.scene-mint .geo.ring {
+  background: transparent;
+  border: 2px solid color-mix(in srgb, var(--primary-2) 45%, transparent);
+  border-radius: 50%;
+}
+.scene-mint .geo.plus {
+  background: transparent;
+  border: 0;
+  opacity: .35;
+}
+.scene-mint .geo.plus::before,
+.scene-mint .geo.plus::after {
+  content: "";
+  position: absolute;
+  inset: 46% 0;
+  background: color-mix(in srgb, var(--primary) 55%, transparent);
+  border-radius: 4px;
+}
+.scene-mint .geo.plus::after { transform: rotate(90deg); }
+.scene-mint .orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(44px);
+  opacity: .5;
+  animation: orbMove 24s ease-in-out infinite alternate;
+}
+.scene-mint .orb.a { width: 320px; height: 320px; background: rgba(47,193,163,.16); left: -100px; top: 8%; }
+.scene-mint .orb.b { width: 260px; height: 260px; background: rgba(255,217,61,.18); right: -60px; bottom: 4%; animation-duration: 30s; animation-direction: alternate-reverse; }
+
+/* ----- dark shared ----- */
+.scene-dark { background: radial-gradient(circle at 50% 0%, rgba(70, 30, 34, .25), transparent 48%), linear-gradient(180deg, #08090c, #0d0e12 60%, #060708); }
+.scene-dark .fog {
+  position: absolute;
+  width: 70vw;
+  height: 32vh;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(150, 160, 150, .07), transparent 70%);
+  filter: blur(34px);
+  animation: darkFog 20s ease-in-out infinite alternate;
+}
+.scene-dark .fog.f1 { left: -18vw; bottom: 2vh; }
+.scene-dark .fog.f2 { right: -20vw; top: 18vh; animation-duration: 27s; animation-direction: alternate-reverse; }
+.scene-dark .ground-glow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 30vh;
+  background: radial-gradient(ellipse at 50% 100%, rgba(120, 160, 90, .10), transparent 65%);
+}
+.scene-dark .tomb {
+  position: absolute;
+  bottom: 9vh;
+  opacity: .5;
+}
+.scene-dark .tomb svg { position: static; width: 100%; height: 100%; }
+
+/* grave */
+.scene-grave .moon {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  right: 12vw;
+  top: 8vh;
+  background:
+    radial-gradient(circle at 34% 38%, rgba(90, 95, 80, .28) 0 6%, transparent 7%),
+    radial-gradient(circle at 58% 64%, rgba(90, 95, 80, .22) 0 9%, transparent 10%),
+    radial-gradient(circle at 48% 26%, rgba(90, 95, 80, .18) 0 4%, transparent 5%),
+    radial-gradient(circle at 38% 35%, #dfe3d2, #9fa78f 55%, #5e6552);
+  box-shadow: 0 0 70px rgba(190, 200, 160, .16);
+  opacity: .65;
+}
+.scene-grave .coffin {
+  position: absolute;
+  right: 15vw;
+  bottom: 10vh;
+  width: 190px;
+  height: 86px;
+  transform: rotate(-7deg);
+  opacity: .66;
+}
+.scene-grave .coffin .base {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #3a2a22, #1d1512);
+  clip-path: polygon(8% 0, 92% 0, 100% 50%, 86% 100%, 14% 100%, 0 50%);
+  border: 1px solid rgba(160, 130, 100, .22);
+  box-shadow: inset 0 0 22px rgba(0,0,0,.8);
+}
+.scene-grave .coffin .lid {
+  position: absolute;
+  left: -8%;
+  top: -82%;
+  width: 70%;
+  height: 100%;
+  background: linear-gradient(180deg, #453027, #241712);
+  clip-path: polygon(8% 0, 92% 0, 100% 50%, 86% 100%, 14% 100%, 0 50%);
+  transform-origin: 10% 100%;
+  animation: coffinLid 9s ease-in-out infinite;
+  border: 1px solid rgba(180, 140, 90, .18);
+}
+.scene-grave .coffin .glow {
+  position: absolute;
+  left: 42%;
+  top: 12%;
+  width: 26%;
+  height: 50%;
+  background: radial-gradient(ellipse, rgba(140, 255, 140, .28), transparent 70%);
+  filter: blur(6px);
+  animation: coffinGlow 4.5s ease-in-out infinite;
+}
+.scene-grave .skull {
+  position: absolute;
+  right: 28vw;
+  top: 23vh;
+  width: 86px;
+  height: 86px;
+  animation: skullFloat 9s ease-in-out infinite;
+  opacity: .56;
+}
+.scene-grave .skull .eye-glow { animation: eyePulse 3.4s ease-in-out infinite; transform-origin: center; }
+.scene-grave .zombie {
+  position: absolute;
+  bottom: 6vh;
+  left: -18vw;
+  width: 120px;
+  height: 190px;
+  opacity: .34;
+  animation: zombieWalk 30s linear infinite;
+  filter: drop-shadow(0 0 12px rgba(120, 160, 90, .18));
+}
+.scene-grave .zombie svg { position: static; width: 100%; height: 100%; }
+
+/* blood moon */
+.scene-moon { background: radial-gradient(circle at 75% 16%, rgba(120, 18, 24, .30), transparent 46%), linear-gradient(180deg, #0a0708, #150b0e 60%, #080607); }
+.scene-moon .blood-moon {
+  position: absolute;
+  width: 170px;
+  height: 170px;
+  border-radius: 50%;
+  right: 13vw;
+  top: 7vh;
+  background: radial-gradient(circle at 36% 32%, #ff7a64, #b3202b 48%, #5c0d15 82%);
+  box-shadow: 0 0 90px rgba(190, 30, 40, .30), 0 0 200px rgba(120, 20, 30, .18);
+  animation: moonBreathe 9s ease-in-out infinite;
+  opacity: .9;
+}
+.scene-moon .dead-tree {
+  position: absolute;
+  left: -2vw;
+  bottom: 0;
+  width: 44vw;
+  max-width: 620px;
+  opacity: .8;
+}
+.scene-moon .crow {
+  position: absolute;
+  width: 26px;
+  height: 16px;
+  opacity: .55;
+  animation: crowFly 18s linear infinite;
+}
+.scene-moon .crow.c2 { animation-duration: 24s; animation-delay: -7s; top: 22vh; }
+.scene-moon .crow.c3 { animation-duration: 31s; animation-delay: -14s; top: 32vh; }
+
+/* hospital */
+.scene-hospital { background: linear-gradient(180deg, #070a0b, #0b1214 55%, #050708); }
+.scene-hospital .light {
+  position: absolute;
+  top: 0;
+  width: 26%;
+  height: 34vh;
+  background: linear-gradient(180deg, rgba(210, 240, 235, .14), transparent 78%);
+  clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%);
+  animation: lightFlicker 6s linear infinite;
+  opacity: .6;
+}
+.scene-hospital .light.l1 { left: 4%; }
+.scene-hospital .light.l2 { left: 37%; animation-delay: -2.4s; }
+.scene-hospital .light.l3 { left: 70%; animation-delay: -4.1s; }
+.scene-hospital .ecg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 18vh;
+  height: 100px;
+  opacity: .45;
+}
+.scene-hospital .ecg path {
+  stroke: #63e6d5;
+  stroke-width: 1.4;
+  fill: none;
+  stroke-dasharray: 1400;
+  stroke-dashoffset: 1400;
+  animation: ecgDraw 6s linear infinite;
+  filter: drop-shadow(0 0 6px rgba(99, 230, 213, .45));
+}
+.scene-hospital .paper {
+  position: absolute;
+  width: 44px;
+  height: 58px;
+  background: rgba(220, 228, 220, .10);
+  border: 1px solid rgba(220, 228, 220, .14);
+  top: -10vh;
+  animation: paperFall 16s linear infinite;
+}
+.scene-hospital .paper.p2 { animation-duration: 21s; animation-delay: -5s; left: 30%; }
+.scene-hospital .paper.p3 { animation-duration: 25s; animation-delay: -11s; left: 70%; }
+
+/* abyss */
+.scene-abyss { background: radial-gradient(circle at 50% 100%, rgba(90, 40, 140, .28), transparent 55%), radial-gradient(circle at 15% 20%, rgba(20, 100, 100, .12), transparent 40%), #06050a; }
+.scene-abyss .tentacle {
+  position: absolute;
+  bottom: -6vh;
+  width: 240px;
+  opacity: .48;
+  transform-origin: 50% 100%;
+  animation: tentacleSway 12s ease-in-out infinite alternate;
+}
+.scene-abyss .tentacle.t1 { left: 2vw; }
+.scene-abyss .tentacle.t2 { right: 0vw; width: 300px; animation-duration: 15s; animation-direction: alternate-reverse; }
+.scene-abyss .tentacle.t3 { left: 40vw; width: 190px; animation-duration: 18s; opacity: .3; }
+.scene-abyss .eye {
+  position: absolute;
+  width: 60px;
+  height: 34px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 50%, #d8c7ff 0 18%, #8a62d8 22% 40%, #1a0e2c 60%);
+  box-shadow: 0 0 30px rgba(150, 100, 240, .35);
+  opacity: .55;
+  animation: eyeBlink 8s infinite;
+}
+.scene-abyss .eye .pupil {
+  position: absolute;
+  left: calc(50% - 8px);
+  top: calc(50% - 8px);
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #06040a;
+  transform: translate(calc(var(--eye-x, 0) * 10px), calc(var(--eye-y, 0) * 6px));
+  transition: transform .25s ease-out;
+}
+.scene-abyss .eye.e1 { left: 10vw; top: 20vh; }
+.scene-abyss .eye.e2 { right: 16vw; top: 30vh; width: 44px; height: 26px; }
+.scene-abyss .eye.e3 { left: 60vw; top: 12vh; width: 34px; height: 20px; opacity: .35; }
+.scene-abyss .eye.e4 { right: 38vw; bottom: 16vh; width: 30px; height: 18px; opacity: .3; }
+.scene-abyss .bubbles i { position: absolute; bottom: -4vh; width: 6px; height: 6px; border-radius: 50%; border: 1px solid rgba(170,130,240,.5); animation: abyssBubble var(--dur, 9s) linear infinite; animation-delay: var(--delay, 0s); }
+.scene-dark .bats span { position: absolute; top: 14vh; width: 34px; height: 18px; opacity: .6; animation: batFly 16s linear infinite; }
+.scene-dark .bats span:nth-child(2) { animation-duration: 21s; animation-delay: -6s; top: 26vh; }
+.scene-dark .bats span:nth-child(3) { animation-duration: 26s; animation-delay: -12s; top: 38vh; }
+.scene-grave .fireflies i { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #b6ff7a; box-shadow: 0 0 12px rgba(160,255,120,.8); animation: firefly 7s ease-in-out infinite; }
+.scene-grave .ghost { position: absolute; left: 52vw; top: 20vh; width: 90px; height: 150px; border-radius: 50% 50% 42% 42%; background: radial-gradient(ellipse at 50% 40%, rgba(220,230,220,.20), transparent 70%); filter: blur(10px); animation: ghostFloat 11s ease-in-out infinite; }
+.scene-hospital .iv { position: absolute; left: 16vw; top: 0; width: 54px; height: 40vh; opacity: .5; transform-origin: 50% 0; animation: ivSway 8s ease-in-out infinite; }
+.scene-hospital .iv::before { content: ""; position: absolute; left: 50%; top: 0; width: 1px; height: 10vh; background: rgba(180,220,220,.35); }
+.scene-hospital .iv .bag { position: absolute; left: 6px; top: 10vh; width: 42px; height: 56px; border-radius: 12px 12px 18px 18px; border: 1px solid rgba(160,220,220,.35); background: linear-gradient(180deg, rgba(120,200,200,.18), rgba(120,200,200,.05)); }
+.scene-hospital .iv .drip { position: absolute; left: 25px; top: 24vh; width: 4px; height: 4px; border-radius: 50%; background: #8fe6df; box-shadow: 0 0 10px #8fe6df; animation: ivDrip 2.6s linear infinite; }
+
+/* ----- medieval ----- */
+.scene-medieval { background: radial-gradient(circle at 18% 8%, rgba(255,190,80,.22), transparent 42%), radial-gradient(circle at 82% 82%, rgba(120,70,30,.20), transparent 45%), linear-gradient(165deg, #f0e0b8, #e6cd9c 55%, #d7b980); }
+body[data-subtheme="medieval-knight"] .scene-medieval { background: radial-gradient(circle at 18% 8%, rgba(140,40,40,.20), transparent 42%), radial-gradient(circle at 82% 82%, rgba(70,90,120,.20), transparent 45%), linear-gradient(165deg, #dfe3e8, #c9d0d8 55%, #aeb8c3); }
+body[data-subtheme="medieval-alchemy"] .scene-medieval { background: radial-gradient(circle at 18% 8%, rgba(120,70,200,.24), transparent 42%), radial-gradient(circle at 82% 82%, rgba(210,170,50,.20), transparent 45%), linear-gradient(165deg, #e9def5, #d6c4ea 55%, #bda6d8); }
+.scene-medieval .parchment-grain {
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(0deg, rgba(90, 60, 30, .035) 0 1px, transparent 1px 4px), repeating-linear-gradient(90deg, rgba(90, 60, 30, .026) 0 1px, transparent 1px 5px);
+  mix-blend-mode: multiply;
+  opacity: .7;
+}
+.scene-medieval .vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 50%, rgba(80, 50, 20, .20) 100%);
+}
+.scene-medieval .gear {
+  position: absolute;
+  opacity: .22;
+  color: #6f4a2c;
+  animation: gearSpin 28s linear infinite;
+}
+.scene-medieval .gear.g2 { animation-direction: reverse; animation-duration: 40s; }
+.scene-medieval .steam {
+  position: absolute;
+  width: 90px;
+  height: 90px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,255,255,.32), transparent 70%);
+  filter: blur(10px);
+  animation: steamRise 9s ease-in infinite;
+  opacity: 0;
+}
+.scene-medieval .candle {
+  position: absolute;
+  right: 9vw;
+  bottom: 8vh;
+  width: 26px;
+  height: 90px;
+  opacity: .8;
+}
+.scene-medieval .candle .body { position: absolute; bottom: 0; left: 8px; width: 12px; height: 46px; border-radius: 3px; background: linear-gradient(180deg, #f3e6c8, #cdb58a); }
+.scene-medieval .candle .flame {
+  position: absolute;
+  left: 7px;
+  bottom: 46px;
+  width: 14px;
+  height: 26px;
+  border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+  background: radial-gradient(circle at 50% 70%, #fff3ae, #f0a52b 55%, rgba(200,80,20,.15) 78%);
+  filter: blur(.3px);
+  transform-origin: 50% 100%;
+  animation: flameDance 1.8s ease-in-out infinite alternate;
+  box-shadow: 0 0 34px rgba(240, 165, 43, .45);
+}
+.scene-medieval .crest {
+  position: absolute;
+  right: 10vw;
+  top: 12vh;
+  width: 190px;
+  opacity: .2;
+  animation: crestTurn 26s ease-in-out infinite alternate;
+}
+.scene-medieval .chain {
+  position: absolute;
+  left: 16vw;
+  top: 0;
+  width: 80px;
+  height: 40vh;
+  opacity: .18;
+  transform-origin: 50% 0;
+  animation: chainSwing 9s ease-in-out infinite alternate;
+}
+.scene-medieval .magic-circle {
+  position: absolute;
+  right: 6vw;
+  bottom: 4vh;
+  width: 300px;
+  height: 300px;
+  opacity: .24;
+  animation: magicSpin 40s linear infinite;
+}
+.scene-medieval .magic-circle.inner { width: 220px; height: 220px; right: 8vw; bottom: 8vh; animation-direction: reverse; animation-duration: 26s; }
+.scene-medieval .needle {
+  position: absolute;
+  right: 13vw;
+  bottom: 15vh;
+  width: 160px;
+  height: 160px;
+  opacity: .22;
+  animation: needleSwing 12s ease-in-out infinite alternate;
+}
+.scene-medieval .lantern {
+  position: absolute;
+  left: 20vw;
+  top: 0;
+  width: 54px;
+  height: 150px;
+  transform-origin: 50% 0;
+  animation: lanternSwing 7.5s ease-in-out infinite;
+}
+.scene-medieval .lantern::before { content: ""; position: absolute; left: 50%; top: 0; width: 1px; height: 70px; background: linear-gradient(#6f4a2c, transparent); }
+.scene-medieval .lantern .cage { position: absolute; left: 9px; top: 66px; width: 36px; height: 48px; border: 2px solid #6f4a2c; border-radius: 6px; background: linear-gradient(180deg, rgba(255,220,140,.35), rgba(255,180,70,.12)); box-shadow: 0 0 26px rgba(255,190,80,.28); }
+.scene-medieval .lantern .glow { position: absolute; left: 16px; top: 74px; width: 22px; height: 32px; border-radius: 50%; background: radial-gradient(circle, #fff3ae, #f0a52b 60%, transparent 75%); filter: blur(2px); animation: flameDance 1.8s ease-in-out infinite alternate; }
+.scene-medieval .sword { position: absolute; left: 29vw; bottom: 7vh; width: 54px; height: 220px; opacity: .28; transform: rotate(10deg); animation: swordGlow 6s ease-in-out infinite; }
+.scene-medieval .banner { position: absolute; right: 21vw; top: 0; width: 74px; height: 34vh; background: linear-gradient(180deg, #7a2f2f, #4a1d1d); clip-path: polygon(0 0, 100% 0, 100% 82%, 50% 100%, 0 82%); opacity: .22; transform-origin: 50% 0; animation: bannerSway 9s ease-in-out infinite alternate; }
+.scene-medieval .flask { position: absolute; left: 30vw; bottom: 10vh; width: 70px; height: 96px; opacity: .32; animation: flaskFloat 8s ease-in-out infinite; }
+.scene-medieval .flask::before { content: ""; position: absolute; left: 20px; top: 0; width: 30px; height: 34px; border: 2px solid #6f4a2c; border-bottom: 0; border-radius: 6px 6px 0 0; }
+.scene-medieval .flask::after { content: ""; position: absolute; left: 8px; top: 30px; width: 54px; height: 60px; border: 2px solid #6f4a2c; border-radius: 50% 50% 42% 42% / 40% 40% 60% 60%; background: radial-gradient(circle at 50% 70%, rgba(120,200,120,.45), rgba(60,120,80,.12) 70%); box-shadow: 0 0 22px rgba(110,220,140,.18); }
+.scene-medieval .flask .bub { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: rgba(180,255,190,.6); left: 30px; bottom: 22px; animation: bubbleRise 4s linear infinite; }
+.scene-medieval .flask .bub.b2 { left: 42px; width: 4px; height: 4px; animation-delay: -1.4s; }
+.scene-medieval .flask .bub.b3 { left: 22px; width: 5px; height: 5px; animation-delay: -2.6s; }
+.embers { position: absolute; inset: 0; pointer-events: none; }
+.embers i { position: absolute; bottom: -2vh; width: 4px; height: 4px; border-radius: 50%; background: #f0b45a; box-shadow: 0 0 10px rgba(255,190,90,.8); opacity: 0; animation: emberRise var(--dur, 8s) linear infinite; animation-delay: var(--delay, 0s); }
+.embers.ash i { background: #c46a5a; box-shadow: 0 0 8px rgba(200,80,60,.5); }
+
+/* ----- cyber ----- */
+.scene-cyber { background: radial-gradient(circle at 50% 0%, rgba(20, 40, 100, .35), transparent 50%), linear-gradient(180deg, #05060d, #080a16 55%, #04040a); }
+.scene-cyber .grid {
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  bottom: -10%;
+  height: 65%;
+  background-image: linear-gradient(rgba(0, 229, 255, .14) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 229, 255, .12) 1px, transparent 1px);
+  background-size: 54px 54px;
+  transform: perspective(420px) rotateX(58deg);
+  transform-origin: 50% 100%;
+  animation: gridMove 8s linear infinite;
+  opacity: .55;
+  mask-image: linear-gradient(180deg, transparent, #000 35%);
+}
+.scene-cyber .scanlines {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,.028) 0 1px, transparent 1px 4px);
+  animation: scanShift 12s linear infinite;
+}
+.scene-cyber .neon-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(60px);
+  opacity: .35;
+  animation: orbMove 18s ease-in-out infinite alternate;
+}
+.scene-cyber .neon-orb.cyan { width: 360px; height: 360px; background: #00e5ff; left: 58vw; top: 52vh; }
+.scene-cyber .neon-orb.magenta { width: 300px; height: 300px; background: #ff2bd6; left: 6vw; top: 8vh; animation-duration: 23s; animation-direction: alternate-reverse; }
+.scene-cyber .hud-ring {
+  position: absolute;
+  border: 1px dashed rgba(0, 229, 255, .26);
+  border-radius: 50%;
+  animation: slowSpin 40s linear infinite;
+}
+.scene-cyber .hud-ring.r1 { width: 340px; height: 340px; right: 6vw; top: 16vh; }
+.scene-cyber .hud-ring.r2 { width: 220px; height: 220px; right: 13vw; top: 24vh; animation-duration: 26s; animation-direction: reverse; border-style: solid; border-color: rgba(0, 229, 255, .12); }
+.scene-cyber .hud-corner {
+  position: absolute;
+  width: 42px;
+  height: 42px;
+  border-color: rgba(0, 229, 255, .38);
+  border-style: solid;
+  opacity: .7;
+}
+.scene-cyber .hud-corner.c1 { left: 22px; top: 74px; border-width: 1px 0 0 1px; }
+.scene-cyber .hud-corner.c2 { right: 22px; bottom: 22px; border-width: 0 1px 1px 0; }
+.scene-cyber .data-rain { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .28; }
+.scene-cyber .glitch-bars i { position: absolute; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent, #00e5ff, #ff2bd6, transparent); opacity: 0; animation: glitchBar 5s steps(1) infinite; }
+.scene-cyber .glitch-bars i:nth-child(1) { top: 22%; }
+.scene-cyber .glitch-bars i:nth-child(2) { top: 38%; animation-delay: -1.3s; animation-duration: 6.2s; }
+.scene-cyber .glitch-bars i:nth-child(3) { top: 57%; animation-delay: -2.6s; animation-duration: 4.4s; }
+.scene-cyber .glitch-bars i:nth-child(4) { top: 73%; animation-delay: -3.4s; animation-duration: 5.8s; }
+.scene-cyber .wire { position: absolute; border: 1px solid rgba(0,229,255,.35); background: rgba(0,229,255,.04); animation: wireSpin 26s linear infinite; }
+.scene-cyber .wire.tri { right: 14vw; top: 14vh; width: 120px; height: 110px; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.scene-cyber .wire.hex { left: 20vw; top: 20vh; width: 100px; height: 112px; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); border-color: rgba(255,43,214,.4); animation-duration: 34s; animation-direction: reverse; }
+.scene-cyber .glyphs span { position: absolute; font-family: var(--font-math); color: rgba(0,229,255,.4); text-shadow: 0 0 12px rgba(0,229,255,.5); animation: glyphFloat 10s ease-in-out infinite; }
+.scene-cyber .glyphs span:nth-child(1) { left: 18vw; top: 16vh; font-size: 34px; }
+.scene-cyber .glyphs span:nth-child(2) { left: 74vw; top: 52vh; font-size: 28px; animation-delay: -2s; color: rgba(255,43,214,.45); text-shadow: 0 0 12px rgba(255,43,214,.5); }
+.scene-cyber .glyphs span:nth-child(3) { left: 46vw; top: 8vh; font-size: 20px; animation-delay: -4s; }
+.scene-cyber .glyphs span:nth-child(4) { left: 18vw; top: 62vh; font-size: 22px; animation-delay: -6s; }
+.scene-cyber .glyphs span:nth-child(5) { left: 62vw; top: 26vh; font-size: 16px; animation-delay: -8s; }
+.scene-cyber .beams i { position: absolute; top: 0; bottom: 0; width: 1px; background: linear-gradient(180deg, transparent, rgba(0,229,255,.5), transparent); animation: beamPulse 6s ease-in-out infinite; }
+.scene-cyber .beams i:nth-child(1) { left: 26vw; }
+.scene-cyber .beams i:nth-child(2) { right: 24vw; background: linear-gradient(180deg, transparent, rgba(255,43,214,.45), transparent); animation-delay: -3s; }
+.scene-cyber .cyber-particles i { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #00e5ff; box-shadow: 0 0 8px #00e5ff; animation: particleRise 9s linear infinite; }
+
+body[data-theme="cyber"] .tb-title { position: relative; display: inline-block; text-shadow: 0 0 14px rgba(0, 229, 255, .35); }
+body[data-theme="cyber"] .tb-title::before,
+body[data-theme="cyber"] .tb-title::after {
+  content: attr(data-text);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  overflow: hidden;
+  opacity: .55;
+  pointer-events: none;
+}
+body[data-theme="cyber"] .tb-title::before { color: var(--primary-2); clip-path: inset(0 0 58% 0); animation: glitchA 5.2s infinite steps(1); }
+body[data-theme="cyber"] .tb-title::after { color: var(--primary); clip-path: inset(58% 0 0 0); animation: glitchB 6.4s infinite steps(1); }
+
+/* ================= animations ================= */
+@keyframes geoFloat { 0% { transform: translate3d(0, 0, 0) rotate(0deg); } 100% { transform: translate3d(var(--dx, 18px), var(--dy, -26px), 0) rotate(var(--rot, 14deg)); } }
+@keyframes orbMove { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(20px, -26px, 0) scale(1.08); } }
+@keyframes darkFog { from { transform: translate3d(-3%, 0, 0) scale(1); opacity: .55; } to { transform: translate3d(4%, -4%, 0) scale(1.12); opacity: .9; } }
+@keyframes coffinLid { 0%, 62%, 100% { transform: rotate(0deg); } 74%, 86% { transform: rotate(-14deg); } }
+@keyframes coffinGlow { 0%, 60%, 100% { opacity: .15; } 75%, 88% { opacity: .8; } }
+@keyframes skullFloat { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-12px) rotate(2deg); } }
+@keyframes eyePulse { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
+@keyframes zombieWalk { 0% { transform: translateX(0) translateY(0) rotate(-2deg); } 25% { transform: translateX(30vw) translateY(-4px) rotate(2deg); } 50% { transform: translateX(62vw) translateY(0) rotate(-1deg); } 75% { transform: translateX(92vw) translateY(-3px) rotate(3deg); } 100% { transform: translateX(125vw) translateY(0) rotate(-2deg); } }
+@keyframes moonBreathe { 0%, 100% { filter: brightness(.95); transform: scale(1); } 50% { filter: brightness(1.12); transform: scale(1.025); } }
+@keyframes crowFly { 0% { transform: translate(-10vw, 8vh) scale(.8); } 50% { transform: translate(50vw, -4vh) scale(1); } 100% { transform: translate(115vw, 4vh) scale(.85); } }
+@keyframes lightFlicker { 0%, 8%, 11%, 32%, 35%, 100% { opacity: .55; } 9%, 33% { opacity: .12; } 10% { opacity: .8; } 60% { opacity: .38; } }
+@keyframes ecgDraw { 0% { stroke-dashoffset: 1400; } 55%, 100% { stroke-dashoffset: 0; } }
+@keyframes paperFall { 0% { transform: translateY(-12vh) rotate(0) translateX(0); opacity: 0; } 10% { opacity: .75; } 100% { transform: translateY(118vh) rotate(280deg) translateX(40px); opacity: 0; } }
+@keyframes tentacleSway { 0% { transform: rotate(-5deg) scaleY(.98); } 50% { transform: rotate(4deg) scaleY(1.03); } 100% { transform: rotate(-3deg) scaleY(1); } }
+@keyframes gearSpin { to { transform: rotate(360deg); } }
+@keyframes steamRise { 0% { transform: translateY(18px) scale(.6); opacity: 0; } 22% { opacity: .5; } 100% { transform: translateY(-120px) scale(1.5); opacity: 0; } }
+@keyframes flameDance { 0% { transform: rotate(-3deg) scaleY(.94); } 50% { transform: rotate(2deg) scaleY(1.04); } 100% { transform: rotate(-1deg) scaleY(.98); } }
+@keyframes crestTurn { from { transform: rotate(-3deg) translateY(0); } to { transform: rotate(3deg) translateY(-8px); } }
+@keyframes chainSwing { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg); } }
+@keyframes magicSpin { to { transform: rotate(360deg); } }
+@keyframes needleSwing { from { transform: rotate(-16deg); } to { transform: rotate(18deg); } }
+@keyframes gridMove { from { background-position: 0 0, 0 0; } to { background-position: 0 54px, 54px 0; } }
+@keyframes scanShift { from { background-position: 0 0; } to { background-position: 0 120px; } }
+@keyframes glitchA { 0%, 92%, 100% { transform: translate(0); } 93% { transform: translate(-2px, 1px); } 95% { transform: translate(2px, -1px); } 97% { transform: translate(-1px, 0); } }
+@keyframes glitchB { 0%, 90%, 100% { transform: translate(0); } 91% { transform: translate(2px, -1px); } 94% { transform: translate(-2px, 1px); } 96% { transform: translate(1px, 0); } }
+@keyframes lanternSwing { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes swordGlow { 0%, 100% { opacity: .22; } 50% { opacity: .42; } }
+@keyframes bannerSway { from { transform: rotate(-2deg); } to { transform: rotate(2deg); } }
+@keyframes flaskFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+@keyframes bubbleRise { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: .8; } 100% { transform: translateY(-90px); opacity: 0; } }
+@keyframes emberRise { 0% { transform: translate(0, 0); opacity: 0; } 12% { opacity: .8; } 100% { transform: translate(var(--drift, 20px), -88vh); opacity: 0; } }
+@keyframes abyssBubble { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: .6; } 100% { transform: translateY(-60vh); opacity: 0; } }
+@keyframes batFly { 0% { transform: translate(-10vw, 10vh); } 50% { transform: translate(55vw, -6vh); } 100% { transform: translate(120vw, 6vh); } }
+@keyframes firefly { 0%, 100% { transform: translate(0, 0); opacity: .15; } 50% { transform: translate(14px, -18px); opacity: .85; } }
+@keyframes ghostFloat { 0%, 100% { transform: translateY(0) scale(1); opacity: .4; } 50% { transform: translateY(-18px) scale(1.08); opacity: .65; } }
+@keyframes ivSway { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }
+@keyframes ivDrip { 0% { transform: translateY(0); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(60px); opacity: 0; } }
+@keyframes glitchBar { 0%, 88%, 100% { opacity: 0; transform: scaleX(.4); } 89% { opacity: .8; transform: scaleX(1); } 91% { opacity: .3; } 93% { opacity: .9; } 95% { opacity: 0; } }
+@keyframes wireSpin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+@keyframes glyphFloat { 0%, 100% { transform: translateY(0); opacity: .18; } 50% { transform: translateY(-16px); opacity: .5; } }
+@keyframes beamPulse { 0%, 100% { opacity: .08; } 50% { opacity: .4; } }
+@keyframes particleRise { 0% { transform: translateY(0); opacity: 0; } 20% { opacity: .7; } 100% { transform: translateY(-70vh); opacity: 0; } }
+
+/* ================= acrylic ================= */
+body.acrylic { background: transparent; }
+body.acrylic #bg-layer { background: transparent; }
+body.acrylic .scene { opacity: .30; }
+body.acrylic #app { background: rgba(255, 255, 255, .16); }
+body.acrylic[data-theme="dark"] #app,
+body.acrylic[data-theme="cyber"] #app { background: rgba(6, 8, 14, .36); }
+body.acrylic #sidebar { background: rgba(255, 255, 255, .26); }
+body.acrylic[data-theme="dark"] #sidebar,
+body.acrylic[data-theme="cyber"] #sidebar { background: rgba(10, 12, 18, .42); }
+body.acrylic #dock { background: rgba(255, 255, 255, .28); }
+body.acrylic[data-theme="dark"] #dock,
+body.acrylic[data-theme="cyber"] #dock { background: rgba(10, 12, 18, .46); }
+body.acrylic .q-card,
+body.acrylic .block-card,
+body.acrylic .panel,
+body.acrylic .setting-row { background: rgba(255, 255, 255, .38); }
+body.acrylic[data-theme="dark"] .q-card,
+body.acrylic[data-theme="dark"] .block-card,
+body.acrylic[data-theme="dark"] .panel,
+body.acrylic[data-theme="cyber"] .q-card,
+body.acrylic[data-theme="cyber"] .block-card,
+body.acrylic[data-theme="cyber"] .panel { background: rgba(16, 19, 28, .46); }
+
+/* ================= animation intensity ================= */
+body[data-anim="soft"] .scene { opacity: .55; }
+body[data-anim="soft"] .geo { opacity: .25; }
+body[data-anim="off"] .scene * { animation: none !important; }
+body[data-anim="off"] .scene { opacity: .35; }
+body[data-anim="off"] .page,
+body[data-anim="off"] .q-card,
+body[data-anim="off"] .dock-panel { animation-duration: .01s !important; }
+body[data-anim="off"] .side-logo::after,
+body[data-anim="off"] .empty-art::after { animation: none !important; }
