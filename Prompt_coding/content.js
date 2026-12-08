@@ -273,7 +273,7 @@
         const b=document.createElement('div');
         b.id='ojh-update-banner';
         b.innerHTML='<span>🎉 新版本 v'+esc(info.latest)+' 已发布（当前 v'+esc(info.local)+'）</span><span class="ojh-up-btn">点此更新</span>';
-        b.onclick=()=>window.open(info.url||'https://github.com/Drench-Moon/OJ_helper/releases/tag/v1.11.23','_blank');
+        b.onclick=()=>window.open(info.url||'https://github.com/Drench-Moon/OJ_helper/releases/tag/v1.11.24','_blank');
         drawer.insertBefore(b,drawer.firstChild);
       });
     }catch(_){}
@@ -310,12 +310,13 @@
       document.body.removeChild(a);
     });
   }
-  // Alt+V：强制粘贴——把最近复制的代码直接注入当前焦点编辑器（完全绕过 paste 事件）
+  // Alt+V：强制粘贴——回滚守卫注入（先快速注入，被网站回滚时自动分块模拟打字重试）
   async function forcePaste(){
     if(!__ojhLastCopied){showToast('还没有可粘贴的代码，请先 Alt+C 生成');return}
-    const r=await sendBypass('inject',__ojhLastCopied,3000);
-    if(r&&r.ok){showToast('已注入编辑器（绕过粘贴检测）');return}
-    showToast('注入失败：请先点一下代码编辑器再按 Alt+V');
+    showToast('正在注入代码…');
+    const r=await sendBypass('inject_guarded',__ojhLastCopied,30000);
+    if(r&&r.ok){showToast(r.mode==='chunked'?'已注入（分块模式，绕过行为分析）':'已注入编辑器（绕过粘贴检测）');return}
+    showToast(r&&r.why==='rollback-detected'?'注入被网站回滚，请手动粘贴':'注入失败：请先点一下代码编辑器再按 Alt+V');
   }
   function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
   // 给单语句控制体补大括号（跳过字符串/字符/注释/预处理行）
