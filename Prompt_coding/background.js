@@ -128,7 +128,7 @@ const MANIFEST_SOURCES = [
   'https://raw.githubusercontent.com/Drench-Moon/OJ_helper/main/manifest.json',
 ];
 const API_RELEASES = 'https://api.github.com/repos/Drench-Moon/OJ_helper/releases?per_page=30';
-const RELEASE_TAG_FALLBACK = 'v1.11.24';
+const RELEASE_TAG_FALLBACK = 'v1.11.25';
 const FALLBACK_URL = 'https://github.com/Drench-Moon/OJ_helper/releases/tag/' + RELEASE_TAG_FALLBACK;
 const FALLBACK_ZIP = 'https://github.com/Drench-Moon/OJ_helper/releases/download/' + RELEASE_TAG_FALLBACK + '/Prompt_coding.zip';
 

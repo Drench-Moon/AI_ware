@@ -273,7 +273,7 @@
         const b=document.createElement('div');
         b.id='ojh-update-banner';
         b.innerHTML='<span>🎉 新版本 v'+esc(info.latest)+' 已发布（当前 v'+esc(info.local)+'）</span><span class="ojh-up-btn">点此更新</span>';
-        b.onclick=()=>window.open(info.url||'https://github.com/Drench-Moon/OJ_helper/releases/tag/v1.11.24','_blank');
+        b.onclick=()=>window.open(info.url||'https://github.com/Drench-Moon/OJ_helper/releases/tag/v1.11.25','_blank');
         drawer.insertBefore(b,drawer.firstChild);
       });
     }catch(_){}
@@ -620,7 +620,72 @@
           showToast('已自动把 printf/scanf 转成 cin/cout');
         }
     if(noCommentPref()) fixedAnswer = stripComments(fixedAnswer, p.language);
+    // 变量名扰动（对抗 AST 相似度重查）：全局一致重命名，跳过关键字/库符号/类名/模板参数
+    // 用代码本身判断函数式题目（class Solution 的方法签名不可改），避免抽屉复制路径 problem 为空时误判
+    if(settings&&settings.perturb&&(p.language||'').startsWith('C++')&&!/class\s+Solution\b|def\s+\w+\s*\(\s*self\b/.test(fixedAnswer||'')){
+      const pr=perturbCode(fixedAnswer);
+      if(pr!==fixedAnswer){fixedAnswer=pr;showToast('已扰动变量命名（降低代码雷同风险）')}
+    }
     return fixedAnswer;
+  }
+  // ===== 语义保持的代码风格扰动：变量一致重命名 + 格式风格化，破坏 AST 比对的特征指纹 =====
+  function perturbCode(code){
+    const s=String(code||'');
+    if(s.length<10||/#define\b/.test(s))return s;   // 含宏定义时保守跳过（宏名展开无法追踪）
+    const KW=new Set(('alignas alignof and asm auto bool break case catch char class const constexpr continue default delete do double else enum explicit export extern false float for friend goto if inline int long mutable namespace new noexcept nullptr operator private protected public register reinterpret_cast return short signed sizeof static struct switch template this thread_local throw true try typedef typeid typename union unsigned using virtual void volatile wchar_t while const_cast static_cast dynamic_cast').split(' '));
+    const LIB=new Set(('std cin cout cerr endl string vector map set queue stack deque pair tuple array list bitset ios sync_with_stdio main size length push_back pop_back begin end empty clear front back top insert erase emplace_back first second swap min max sort reverse find count lower_bound upper_bound unique fill accumulate iota pair make_pair greater less function Solution').split(' '));
+    const renames={};let seq=0;
+    const newName=w=>{if(renames[w])return renames[w];const nn='v'+(seq++);renames[w]=nn;return nn};
+    let out='',i=0;
+    while(i<s.length){
+      const c=s[i];
+      // 预处理行整体保留
+      if(c==='#'){
+        let j=i;while(j>0&&s[j-1]!=='\n')j--;let k=j;while(k<s.length&&(s[k]===' '||s[k]==='\t'))k++;
+        if(s[k]==='#'){while(i<s.length&&s[i]!=='\n'){out+=s[i];i++}continue}
+      }
+      // 字符串/字符字面量原样保留（含转义）
+      if(c==='"'||c==="'"){
+        const q=c;out+=c;i++;
+        while(i<s.length){out+=s[i];if(s[i]==='\\'){i++;if(i<s.length)out+=s[i];i++;continue}if(s[i]===q){i++;break}i++}
+        continue;
+      }
+      // 注释原样保留
+      if(c==='/'&&s[i+1]==='/'){while(i<s.length&&s[i]!=='\n'){out+=s[i];i++}continue}
+      if(c==='/'&&s[i+1]==='*'){out+='/*';i+=2;while(i<s.length){out+=s[i];if(s[i]==='*'&&s[i+1]==='/'){out+='/';i+=2;break}i++}continue}
+      // 标识符
+      if(/[A-Za-z_]/.test(c)){
+        let j=i;
+        while(j<s.length&&/[A-Za-z0-9_]/.test(s[j]))j++;
+        const w=s.slice(i,j);
+        const prev=s.slice(Math.max(0,i-30),i);
+        // 跳过：关键字 / 库符号 / 单大写字母（模板参数 T/U/V）/ 声明位与成员访问位（类名、方法、std::x、a.x）
+        const isCtx=/::\s*$|\.\s*$|->\s*$|(class|struct|enum|union|namespace|typename|using)\s+$/.test(prev);
+        if(KW.has(w)||LIB.has(w)||/^[A-Z]$/.test(w)||isCtx){out+=w}
+        else out+=newName(w);
+        i=j;
+        // 风格化：if/for/while/switch 后吞掉空白直接贴 '('（if ( → if(，改变风格指纹）
+        if(w==='if'||w==='for'||w==='while'||w==='switch'){
+          let k=i;while(k<s.length&&(s[k]===' '||s[k]==='\t'))k++;
+          if(s[k]==='(')i=k;
+        }
+        // else/do 后吞掉空白贴 '{'（else { → else{）
+        if(w==='else'||w==='do'){
+          let k=i;while(k<s.length&&(s[k]===' '||s[k]==='\t'))k++;
+          if(s[k]==='{')i=k;
+        }
+        continue;
+      }
+      // 风格化：) { → ){（可逆、语义等价）
+      if(c===')'){
+        out+=')';i++;
+        let k=i;while(k<s.length&&(s[k]===' '||s[k]==='\t'))k++;
+        if(s[k]==='{'){i=k;out+='{';i++;continue}
+        continue;
+      }
+      out+=c;i++;
+    }
+    return out;
   }
   function extractCodeBlock(answer){
     const m=answer.match(/```[^\n]*\n([\s\S]*?)```/);
@@ -808,7 +873,7 @@ int main(){
     }catch(_){}
     return '#2563eb';
   }
-  let settings={visible:true,hotkey:{alt:true,ctrl:false,shift:false,key:'g'},toggleHotkey:{alt:true,ctrl:false,shift:false,key:'s'},copyHotkey:{alt:true,ctrl:false,shift:false,key:'c'},resetHotkey:{alt:true,ctrl:false,shift:true,key:'r'},theme:'site',codePrefs:'',noComments:false};
+  let settings={visible:true,hotkey:{alt:true,ctrl:false,shift:false,key:'g'},toggleHotkey:{alt:true,ctrl:false,shift:false,key:'s'},copyHotkey:{alt:true,ctrl:false,shift:false,key:'c'},resetHotkey:{alt:true,ctrl:false,shift:true,key:'r'},theme:'site',codePrefs:'',noComments:false,perturb:false};
   function saveSettings(){storage.set(SETTINGS_KEY,settings)}
   function hkTextOf(hk){if(hk.key==='none')return '无';return (hk.ctrl?'Ctrl+':'')+(hk.alt?'Alt+':'')+(hk.shift?'Shift+':'')+hk.key.toUpperCase()}
   function hkText(){return hkTextOf(settings.hotkey)}
@@ -956,6 +1021,7 @@ int main(){
       <div class="ojh-prefbody">
         <div class="ojh-prefdesc">写下你对生成代码的偏好，AI 会自主理解并遵守；与默认规则冲突时以这里为准。默认规则：换行统一 endl、所有语句块（if/for/while/函数/结构体等）单行也加大括号。留空使用默认。</div>
         <label style="display:flex;align-items:center;gap:6px;margin:6px 0 8px;font-size:12px;color:#0f172a;cursor:pointer"><input type="checkbox" id="ojh-nocomment" style="margin:0;cursor:pointer"> 生成代码不要任何注释（勾选后自动删除注释）</label>
+        <label style="display:flex;align-items:center;gap:6px;margin:6px 0 8px;font-size:12px;color:#0f172a;cursor:pointer"><input type="checkbox" id="ojh-perturb" style="margin:0;cursor:pointer"> 扰动变量命名（降低代码雷同/查重风险，仅 C++ 非函数式题目）</label>
         <textarea id="ojh-preftext" placeholder="例如：&#10;· 数据量大时输出换行用 '\\n'，比 endl 快（endl 每次都刷新缓冲区）&#10;· 多组数据大量输出时务必用 '\\n'&#10;· 语句块不需要加大括号（覆盖默认规则）&#10;· 不要 ios::sync_with_stdio(false)"></textarea>
         <div class="ojh-prefbtns"><button class="ojh-hkbtn" id="ojh-prefsave">保存偏好</button><button class="ojh-hkbtn" id="ojh-prefclear">清空恢复默认</button><span id="ojh-prefst" style="font-size:11px;color:#059669"></span></div>
       </div>`;
@@ -963,9 +1029,10 @@ int main(){
     placeDialog(prefDialog);makeDraggable(prefDialog);
     prefDialog.querySelector('#ojh-preftext').value=settings.codePrefs||'';
     prefDialog.querySelector('#ojh-nocomment').checked=!!settings.noComments;
+    prefDialog.querySelector('#ojh-perturb').checked=!!settings.perturb;
     prefDialog.querySelector('#ojh-prefclose').onclick=closePrefDialog;
-    prefDialog.querySelector('#ojh-prefsave').onclick=()=>{settings.codePrefs=prefDialog.querySelector('#ojh-preftext').value;settings.noComments=prefDialog.querySelector('#ojh-nocomment').checked;saveSettings();prefDialog.querySelector('#ojh-prefst').textContent='✓ 已保存，下次生成生效';};
-    prefDialog.querySelector('#ojh-prefclear').onclick=()=>{prefDialog.querySelector('#ojh-preftext').value='';settings.codePrefs='';settings.noComments=false;prefDialog.querySelector('#ojh-nocomment').checked=false;saveSettings();prefDialog.querySelector('#ojh-prefst').textContent='已清空，恢复默认规则';};
+    prefDialog.querySelector('#ojh-prefsave').onclick=()=>{settings.codePrefs=prefDialog.querySelector('#ojh-preftext').value;settings.noComments=prefDialog.querySelector('#ojh-nocomment').checked;settings.perturb=prefDialog.querySelector('#ojh-perturb').checked;saveSettings();prefDialog.querySelector('#ojh-prefst').textContent='✓ 已保存，下次生成生效';};
+    prefDialog.querySelector('#ojh-prefclear').onclick=()=>{prefDialog.querySelector('#ojh-preftext').value='';settings.codePrefs='';settings.noComments=false;settings.perturb=false;prefDialog.querySelector('#ojh-nocomment').checked=false;prefDialog.querySelector('#ojh-perturb').checked=false;saveSettings();prefDialog.querySelector('#ojh-prefst').textContent='已清空，恢复默认规则';};
     setTimeout(()=>document.addEventListener('pointerdown',function h(ev){if(prefDialog&&!prefDialog.contains(ev.target)){closePrefDialog();document.removeEventListener('pointerdown',h,true)}},true),0);
   }
   // 全色卡选择器
