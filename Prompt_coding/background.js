@@ -38,6 +38,16 @@ function ojhCleanPage() {
   return true;
 }
 
+// MAIN world 清理：调用 bypass.js 暴露的清理钩子（移除监听器 + 清 attribute），
+// 否则热重载后旧监听器还在，会和重注入的新监听器一起触发（粘贴兜底会双份注入）
+function ojhCleanMain() {
+  try {
+    if (window.__ojhBypassCleanup) window.__ojhBypassCleanup();
+    delete window.__ojhBypassCleanup;
+  } catch (e) {}
+  return true;
+}
+
 // 探活：只有明确收到 {ok:true} 才算活着；超时按死处理
 function ojhAlive(tabId, ms) {
   return new Promise(function (res) {
@@ -62,6 +72,8 @@ async function ojhReinject(tabId) {
     try {
       const target = Object.assign({ tabId: tabId }, opt);
       await chrome.scripting.executeScript({ target: target, func: ojhCleanPage });
+      await chrome.scripting.executeScript({ target: target, func: ojhCleanMain, world: 'MAIN' });
+      await chrome.scripting.executeScript({ target: target, files: ['bypass.js'], world: 'MAIN' });
       await chrome.scripting.executeScript({ target: target, files: ['content.js'] });
       return true;   // 注入成功，不用再降级重试
     } catch (e) { /* 换下一组参数重试 */ }

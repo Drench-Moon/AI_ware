@@ -78,7 +78,7 @@ $('save').addEventListener('click', async () => {
       s.className = 'status ok';
       s.style.cursor = 'pointer';
       s.style.textDecoration = 'underline';
-      s.onclick = () => window.open(r.info.zipUrl || 'https://github.com/Drench-Moon/OJ_helper/releases/download/v1.11.21/Prompt_coding.zip', '_blank');
+      s.onclick = () => window.open(r.info.zipUrl || 'https://github.com/Drench-Moon/OJ_helper/releases/download/v1.11.22/Prompt_coding.zip', '_blank');
     }
   } catch (_) {}
 })();
@@ -99,6 +99,7 @@ $('inject').addEventListener('click', async () => {
       setStatus('✅ 本页已启用，看左下角 OJ 球', true);
       return;
     }
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['bypass.js'], world: 'MAIN' });
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
     chrome.tabs.sendMessage(tab.id, { type: 'OJ_SUMMON' }).catch(() => {});
     setStatus('✅ 已启用，看左下角 OJ 球', true);

@@ -3,6 +3,28 @@
   if (window.__ojhInjected) { console.log('[OJ] 已注入，跳过'); return; }
   window.__ojhInjected = true;
 
+  // ================================================================
+  // 剪贴板突破通信层：与 MAIN world 的 bypass.js 通过 CustomEvent 通信
+  // bypass.js 负责真正的 hook（isolated world 的 hook 对页面脚本无效）
+  // channel 名走 DOM attribute（跨 world 唯一共享通道），延迟读取
+  // ================================================================
+  const bypassCh=()=>{try{return(document.documentElement&&document.documentElement.getAttribute('data-ojh-ch'))||null}catch(_){return null}};
+  const bypassNonce=()=>{try{return(document.documentElement&&document.documentElement.getAttribute('data-ojh-nc'))||''}catch(_){return ''}};
+  function sendBypass(action, payload, timeoutMs){
+    return new Promise(res=>{
+      const CH=bypassCh();
+      if(!CH){res({ok:false,why:'no-bypass'});return}
+      const id='ojh_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+      const nc=bypassNonce();
+      let done=false;
+      const finish=v=>{if(done)return;done=true;clearTimeout(timer);document.removeEventListener(CH+'_r',onR);res(v)};
+      const onR=ev=>{if(!ev.detail||ev.detail.id!==id||ev.detail.nonce!==nc)return;finish(ev.detail)};
+      document.addEventListener(CH+'_r',onR);
+      const timer=setTimeout(()=>finish({ok:false,why:'timeout'}),timeoutMs||3000);
+      try{document.dispatchEvent(new CustomEvent(CH,{detail:{id,nonce:nc,action,payload}}))}catch(e){finish({ok:false,why:String(e)})}
+    });
+  }
+
   // iframe 子 frame：只注册键盘监听，快捷键时 postMessage 给顶层 frame
   // 这样刷题网站 iframe 全屏模式下快捷键依然有效
   // run_at: document_start 保证在网站脚本之前绑定，避免 stopImmediatePropagation 拦截
@@ -27,7 +49,20 @@
       else if(combo(e,chk)){e.preventDefault();e.stopPropagation();topFire('copysilent')}
       else if(combo(e,thk)){e.preventDefault();e.stopPropagation();topFire('toggle')}
       else if(rhk.key!=='none'&&combo(e,rhk)){e.preventDefault();e.stopPropagation();topFire('reset')}
+      else if(e.altKey&&!e.ctrlKey&&!e.shiftKey&&(e.key||'').toLowerCase()==='v'){
+        // Alt+V：子 frame 本地注入（焦点就在本 frame 的编辑器里），先向顶层要最近复制的代码
+        e.preventDefault();e.stopPropagation();
+        topFire('getlast');
+      }
     };
+    // 收到顶层下发的最近复制文本 → 注入本 frame 的焦点编辑器
+    window.addEventListener('message',ev=>{
+      if(ev.data&&ev.data.type==='__ojh_last'&&typeof ev.data.text==='string'&&ev.data.text){
+        sendBypass('inject',ev.data.text,3000).then(r=>{
+          try{window.top.postMessage({type:'__ojh_inject_done',ok:!!(r&&r.ok)},'*')}catch(_){}
+        });
+      }
+    });
     // 绑定到 document 和 window（捕获阶段，且早于编辑器脚本注册）
     document.addEventListener('keydown',dispatch,true);
     window.addEventListener('keydown',dispatch,true);
@@ -238,7 +273,7 @@
         const b=document.createElement('div');
         b.id='ojh-update-banner';
         b.innerHTML='<span>🎉 新版本 v'+esc(info.latest)+' 已发布（当前 v'+esc(info.local)+'）</span><span class="ojh-up-btn">点此更新</span>';
-        b.onclick=()=>window.open(info.url||'https://github.com/Drench-Moon/OJ_helper/releases/tag/v1.11.21','_blank');
+        b.onclick=()=>window.open(info.url||'https://github.com/Drench-Moon/OJ_helper/releases/tag/v1.11.22','_blank');
         drawer.insertBefore(b,drawer.firstChild);
       });
     }catch(_){}
@@ -247,30 +282,40 @@
   if(isOJ)checkUpdate();
 
   function showToast(m){toast.textContent=m;toast.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>toast.classList.remove('show'),2200)}
-  function copyText(t){
-    return new Promise(r=>{
-      // 优先使用 navigator.clipboard（需要页面聚焦）
-      if(navigator.clipboard && navigator.clipboard.writeText){
-        navigator.clipboard.writeText(t).then(()=>{showToast('已复制');r(true)}).catch(()=>{
-          // 静默复制失败时回退到 execCommand
-          fallbackCopy(t).then(r);
-        });
-      }else{
-        fallbackCopy(t).then(r);
-      }
-    });
+  let __ojhLastCopied='';   // 最近一次复制的代码（Alt+V 强制粘贴用）
+  async function copyText(t){
+    // 优先走 MAIN world 的 bypass.js（能附加网站令牌、同步内存缓存）
+    const r=await sendBypass('copy',t,4000);
+    if(r&&r.ok){
+      __ojhLastCopied=t;
+      showToast('已复制'+(r.tokenAttached?' ✓ 令牌已附加':''));
+      return true;
+    }
+    // bypass 不可用（如 about:blank）时本地兜底
+    const ok=await fallbackCopy(t);
+    if(ok){__ojhLastCopied=t;showToast('已复制');return true}
+    showToast('复制失败，请手动复制');return false;
   }
   function fallbackCopy(t){
     return new Promise(r=>{
       const a=document.createElement('textarea');
       a.value=t;
       a.style.cssText='position:fixed;left:-9999px;top:0;opacity:0';
+      a.setAttribute('readonly','');
       document.body.appendChild(a);
-      a.select();a.setSelectionRange(0,t.length);
-      try{document.execCommand('copy');showToast('已复制');r(true)}
-      catch(e){showToast('复制失败，请手动复制');r(false)}
+      try{
+        a.focus(); a.select(); a.setSelectionRange(0,t.length);
+        r(document.execCommand('copy'));
+      }catch(e){r(false)}
       document.body.removeChild(a);
     });
+  }
+  // Alt+V：强制粘贴——把最近复制的代码直接注入当前焦点编辑器（完全绕过 paste 事件）
+  async function forcePaste(){
+    if(!__ojhLastCopied){showToast('还没有可粘贴的代码，请先 Alt+C 生成');return}
+    const r=await sendBypass('inject',__ojhLastCopied,3000);
+    if(r&&r.ok){showToast('已注入编辑器（绕过粘贴检测）');return}
+    showToast('注入失败：请先点一下代码编辑器再按 Alt+V');
   }
   function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
   // 给单语句控制体补大括号（跳过字符串/字符/注释/预处理行）
@@ -1180,6 +1225,10 @@ int main(){
     }
     const thk=settings.toggleHotkey;
     if(thk&&thk.key!=='none'&&combo(e,thk)){e.preventDefault();toggleFab();return}
+    // Alt+V：强制粘贴——绕过网站粘贴检测，直接把最近复制的代码注入焦点编辑器
+    if(e.altKey&&!e.ctrlKey&&!e.shiftKey&&(e.key||'').toLowerCase()==='v'){
+      e.preventDefault();forcePaste();return
+    }
     // 按的是默认键、但该动作已被改到别的键：给出提示，避免"按了没反应"
     if(e.altKey&&!e.ctrlKey&&!e.shiftKey){
       const k=(e.key||'').toLowerCase();
@@ -1242,6 +1291,11 @@ int main(){
       if(action==='generate'){applyOpen();refetch();$('#ojh-auto').click()}
       else if(action==='toggle'){toggleFab()}
       else if(action==='reset'){resetFab()}
+      else if(action==='getlast'){
+        // 子 frame 请求最近复制的代码（用于子 frame 里的 Alt+V 注入）
+        try{window.postMessage({type:'__ojh_last',text:__ojhLastCopied||''},'*')}catch(_){}
+      }
+      else if(action==='pasteforce'){forcePaste()}
       else if(action==='copysilent'){
         if(drawer.classList.contains('ojh-open')){
           const t=answer.value.trim();
@@ -1277,6 +1331,9 @@ int main(){
   window.addEventListener('message',ev=>{
     if(ev.source===window)return;
     if(ev.data&&ev.data.type==='__ojh_hotkey'){fire(ev.data.action)}
+    if(ev.data&&ev.data.type==='__ojh_inject_done'){
+      showToast(ev.data.ok?'已注入编辑器（绕过粘贴检测）':'注入失败：请先点一下代码编辑器再按 Alt+V');
+    }
   });
   // 接收 background 消息：__ojh_cmds_action = 扩展级快捷键；__ojh_ping = 热重载探活
   try{
