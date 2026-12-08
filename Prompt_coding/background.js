@@ -128,7 +128,7 @@ const MANIFEST_SOURCES = [
   'https://raw.githubusercontent.com/Drench-Moon/OJ_helper/main/manifest.json',
 ];
 const API_RELEASES = 'https://api.github.com/repos/Drench-Moon/OJ_helper/releases?per_page=30';
-const RELEASE_TAG_FALLBACK = 'v1.11.25';
+const RELEASE_TAG_FALLBACK = 'v1.11.26';
 const FALLBACK_URL = 'https://github.com/Drench-Moon/OJ_helper/releases/tag/' + RELEASE_TAG_FALLBACK;
 const FALLBACK_ZIP = 'https://github.com/Drench-Moon/OJ_helper/releases/download/' + RELEASE_TAG_FALLBACK + '/Prompt_coding.zip';
 
@@ -152,8 +152,7 @@ async function resolveRelease() {
         _relCache = {
           at: now,
           url: hit.html_url,
-          zip: asset ? asset.browser_download_url
-            : 'https://github.com/Drench-Moon/AI_ware/releases/download/' + hit.tag_name + '/Prompt_coding.zip',
+          zip: asset ? asset.browser_download_url : '',
         };
         return _relCache;
       }
