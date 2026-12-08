@@ -532,7 +532,7 @@
           })
           // 纯文本 printf("hello\n") → cout << "hello" << endl
           .replace(/\bprintf\s*\(\s*"([^"%]*)"\s*\)/g,(m,s)=>{const t=s.replace(/\\n$/,'');return 'cout << "'+t+'"'+(s.endsWith('\\n')?nlT:'')})
-          .replace(/\bputs\s*\(\s*(\w+)\s*\)/g,()=>'cout << $1'+nlT)
+          .replace(/\bputs\s*\(\s*(\w+)\s*\)/g,(m,a)=>'cout << '+a+nlT)
           .replace(/\bputchar\s*\(\s*(['\w][^)]*)\s*\)/g,'cout << $1');
         // '\n' → endl（换行统一用 endl，模型不听话时兜底）；用户偏好 '\n' 时跳过
         if(!prefNl) fixedAnswer = fixedAnswer.replace(/<<\s*'\\n'/g,'<< endl').replace(/<<\s*"\\n"/g,'<< endl');
@@ -807,7 +807,7 @@ int main(){
     }catch(_){}
     return '#2563eb';
   }
-  let settings={visible:false,hotkey:{alt:true,ctrl:false,shift:false,key:'g'},toggleHotkey:{alt:true,ctrl:false,shift:false,key:'s'},copyHotkey:{alt:true,ctrl:false,shift:false,key:'c'},resetHotkey:{alt:true,ctrl:false,shift:true,key:'r'},theme:'site',codePrefs:'',noComments:false};
+  let settings={visible:true,hotkey:{alt:true,ctrl:false,shift:false,key:'g'},toggleHotkey:{alt:true,ctrl:false,shift:false,key:'s'},copyHotkey:{alt:true,ctrl:false,shift:false,key:'c'},resetHotkey:{alt:true,ctrl:false,shift:true,key:'r'},theme:'site',codePrefs:'',noComments:false};
   function saveSettings(){storage.set(SETTINGS_KEY,settings)}
   function hkTextOf(hk){if(hk.key==='none')return '无';return (hk.ctrl?'Ctrl+':'')+(hk.alt?'Alt+':'')+(hk.shift?'Shift+':'')+hk.key.toUpperCase()}
   function hkText(){return hkTextOf(settings.hotkey)}
@@ -1074,8 +1074,10 @@ int main(){
       if(!v.themeSiteMigrated){if(!v.theme||v.theme==='blue')v.theme='site';v.themeSiteMigrated=true}
       // 用户已经按过显隐键：别让这次迟到的读取把刚切换的显示状态覆盖回去
       if(window.__ojhUserToggled)delete v.visible;
-      settings=Object.assign(settings,v);applySettings();applyTheme();fab.title='OJ 助手 ('+hkText()+')'
+      settings=Object.assign(settings,v);
     }
+    // 首次安装 storage 里没有设置时也要执行：否则悬浮球永远卡在初始 display:none
+    applySettings();applyTheme();fab.title='OJ 助手 ('+hkText()+')';
   }).catch(()=>{});
   chrome.storage.onChanged.addListener((ch,area)=>{if(area==='local'&&ch[SETTINGS_KEY]&&ch[SETTINGS_KEY].newValue){settings=Object.assign(settings,ch[SETTINGS_KEY].newValue);applySettings();applyTheme()}});
   // 工具栏弹窗点「在当前网页启用」时，让非 OJ 站点也把悬浮球召唤出来
@@ -1100,7 +1102,7 @@ int main(){
   drawer.querySelectorAll('.ojh-tab').forEach(t=>{t.onclick=()=>{drawer.querySelectorAll('.ojh-tab').forEach(x=>x.classList.remove('active'));drawer.querySelectorAll('.ojh-pane').forEach(x=>x.classList.remove('active'));t.classList.add('active');$('#ojh-pane-'+t.dataset.pane).classList.add('active');if(t.dataset.pane==='hist')renderHist()}});
   $('#ojh-hq').oninput=renderHist;
   $('#ojh-ch').onclick=async ()=>{if(confirm('清空全部历史？')){await chrome.storage.local.remove(HISTORY_KEY);renderHist()}};
-  async function renderHist(){let list=await loadH();if(!Array.isArray(list))list=[];const q=$('#ojh-hq').value.trim().toLowerCase();const f=q?list.filter(h=>(h.title||'').toLowerCase().includes(q)||(h.result||'').toLowerCase().includes(q)):list;const c=$('#ojh-histlist');if(!f.length){c.innerHTML='<div style="text-align:center;color:#94a3b8;padding:20px;font-size:12px">暂无历史</div>';return}c.innerHTML=f.map(h=>{const p=(h.result||'').slice(0,100).replace(/[`*_#-]/g,'').replace(/\n/g,' ');const d=new Date(h.time);const ts=(d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');return `<div class="ojh-hist" data-id="${h.id}"><div class="ojh-hist-t">${esc((h.title||'(无标题)').slice(0,30))}</div><div class="ojh-hist-m">${ts} · ${p.slice(0,50)}</div></div>`}).join('');c.querySelectorAll('.ojh-hist').forEach(el=>{el.onclick=()=>{const h=list.find(x=>x.id===el.dataset.id);if(!h)return;title.value=h.title||'';lang.value=h.language||'C++17';mode.value=h.mode||'study';problem.value=h.problem||'';window.__ojhCur={title:h.title,language:h.language,mode:h.mode,problem:h.problem};result.innerHTML=renderMd(h.result||'');drawer.querySelector('[data-pane="gen"]').click()}})}
+  async function renderHist(){let list=await loadH();if(!Array.isArray(list))list=[];const q=$('#ojh-hq').value.trim().toLowerCase();const f=q?list.filter(h=>(h.title||'').toLowerCase().includes(q)||(h.result||'').toLowerCase().includes(q)):list;const c=$('#ojh-histlist');if(!f.length){c.innerHTML='<div style="text-align:center;color:#94a3b8;padding:20px;font-size:12px">暂无历史</div>';return}c.innerHTML=f.map(h=>{const p=esc((h.result||'').slice(0,100).replace(/[`*_#-]/g,'').replace(/\n/g,' '));const d=new Date(h.time);const ts=(d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');return `<div class="ojh-hist" data-id="${h.id}"><div class="ojh-hist-t">${esc((h.title||'(无标题)').slice(0,30))}</div><div class="ojh-hist-m">${ts} · ${p.slice(0,50)}</div></div>`}).join('');c.querySelectorAll('.ojh-hist').forEach(el=>{el.onclick=()=>{const h=list.find(x=>x.id===el.dataset.id);if(!h)return;title.value=h.title||'';lang.value=h.language||'C++17';mode.value=h.mode||'study';problem.value=h.problem||'';window.__ojhCur={title:h.title,language:h.language,mode:h.mode,problem:h.problem};result.innerHTML=renderMd(h.result||'');drawer.querySelector('[data-pane="gen"]').click()}})}
 
   function renderMd(md){const lines=md.replace(/\r\n?/g,'\n').split('\n');let out='';let inCode=false,buf=[],inList=false,lt='';const cl=()=>{if(inList){out+='</'+lt+'>';inList=false}};const cc=()=>{if(!inCode)return;out+='<div style="position:relative"><button class="ojh-cp" data-code="'+encodeURIComponent(buf.join('\n'))+'" style="position:absolute;top:6px;right:6px;background:#334155;color:#fff;border:none;border-radius:4px;padding:2px 8px;font-size:11px;cursor:pointer">复制</button><pre style="background:#1e293b;color:#e2e8f0;padding:10px;border-radius:6px;overflow-x:auto;font-size:12px;margin:6px 0"><code>'+esc(buf.join('\n'))+'</code></pre></div>';inCode=false;buf=[]};lines.forEach(ln=>{if(ln.startsWith('```')){cl();if(!inCode){inCode=true;buf=[]}else cc();return}if(inCode){buf.push(ln);return}if(/^\d+\.\s+/.test(ln)){if(!inList||lt!=='ol'){cl();out+='<ol>';inList=true;lt='ol'}out+='<li>'+inline(esc(ln.replace(/^\d+\.\s+/,'')))+'</li>';return}if(/^[-*]\s+/.test(ln)){if(!inList||lt!=='ul'){cl();out+='<ul>';inList=true;lt='ul'}out+='<li>'+inline(esc(ln.replace(/^[-*]\s+/,'')))+'</li>';return}cl();if(ln.startsWith('#')){const m=ln.match(/^(#{1,3})\s+(.+)/);const l=m?m[1].length:1;const tx2=m?m[2]:ln.replace(/^#+\s*/,'');out+='<h'+l+' style="margin:12px 0 6px;font-size:'+(18-l*2)+'px">'+esc(tx2)+'</h'+l+'>';return}if(ln.trim()==='')return;out+='<p style="margin:4px 0">'+inline(esc(ln))+'</p>'});cc();cl();return out}
   function inline(s){return s.replace(/`([^`]+)`/g,'<code style="background:#f1f5f9;padding:1px 4px;border-radius:3px;font-family:monospace;font-size:11px">$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')}

@@ -182,7 +182,8 @@ async function fetchRemoteVersion() {
     } catch (_) {}
   }
   try {
-    const resp = await fetch(API_LATEST + '?t=' + Date.now(), {
+    // 兜底走 /releases/latest：OJ_helper 新仓库只有扩展自己的 Release，latest 一定指向扩展版本
+    const resp = await fetch('https://api.github.com/repos/Drench-Moon/OJ_helper/releases/latest' + '?t=' + Date.now(), {
       cache: 'no-store',
       headers: { 'Accept': 'application/vnd.github+json' },
     });
